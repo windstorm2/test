@@ -53,6 +53,12 @@ function updatePayTermOptions() {
     o.disabled = !ok;
     o.textContent = '확정기간혼합 ' + r[0] + '년' + (age != null && !ok ? ' (대상 ' + r[1] + '~' + r[2] + '세 아님)' : '');
   });
+  var oc = sel.querySelector('option[value="-1"]');
+  if (oc) {
+    var any = age == null || PAY_TERM_RULE.some(function(r) { return age >= r[1] && age <= r[2]; });
+    oc.disabled = !any;
+    oc.textContent = '확정기간혼합 (가입 가능한 기간 모두 비교)' + (!any ? ' (대상 기간 없음)' : '');
+  }
   if (sel.options[sel.selectedIndex].disabled) sel.value = '0';
 }
 
@@ -87,6 +93,61 @@ function updateGuarantee(r) {
 
 /* 증액기간 종료 후 월지급금: 최초 금액 × 70%를 10원 단위로 반올림 (공사 모의계산과 일치 확인, 2026-11-28) */
 function roundAfter(first) { return Math.floor((first * 7 + 50) / 100) * 10; }
+
+/* ───── 지급기간 비교(payTerm = -1) ─────
+ * Worker가 { compare: true, cols: [종신 정액형, 확정혼합 N년 …] }를 돌려준다. 열마다 월지급금·설정인출한도·의무설정인출한도·보증금액이 따로 들어 있다.
+ * 열을 고르면 그 열을 S.pensionRes로 두고 기존 화면(요약 줄·보증금액·그래프·담보방식·신청서)이 그대로 읽는다. */
+function compareTableHtml(all, idx) {
+  var cols = all.cols || [];
+  var firstOf = function(c) { var x = c.rows && c.rows[0]; return x && !x.error && x.first != null ? x.first : null; };
+  var ref = cols[0] && cols[0].payTerm === 0 ? firstOf(cols[0]) : null;
+  var th = '<tr><th>구간</th>';
+  cols.forEach(function(c, i) {
+    var on = i === idx;
+    th += '<th' + (on ? ' class="picked-col"' : '') + '>' + c.label +
+      (firstOf(c) != null ? '<br><button type="button" class="c-btn pick' + (on ? ' active' : '') + '" onclick="pickPensionCol(' + i + ')">' + (on ? '✓ 신청서 반영됨' : '신청서 반영') + '</button>' : '') + '</th>';
+  });
+  th += '</tr>';
+  var money = function(v, sub) { return v == null ? '-' : '<b>' + won(v) + '원</b>' + (sub ? '<br><small>' + sub + '</small>' : ''); };
+  var row = function(title, fn) {
+    return '<tr><td>' + title + '</td>' + cols.map(function(c, i) { return '<td' + (i === idx ? ' class="picked-col"' : '') + '>' + fn(c, i) + '</td>'; }).join('') + '</tr>';
+  };
+  var tb = row('월지급금 (1년차~)', function(c) {
+    var x = c.rows && c.rows[0];
+    if (x && x.error) return '<small style="color:#777;">' + x.error + '</small>';
+    return money(firstOf(c), c.payTerm ? c.payTerm + '년간 지급' : '종신 지급');
+  });
+  if (ref != null) tb += row('종신 정액형 대비 월지급금', function(c, i) {
+    var v = firstOf(c);
+    if (i === 0 || v == null) return '-';
+    var d = v - ref;
+    return '<span style="color:' + (d >= 0 ? '#0b5cad' : '#c62828') + ';">' + (d > 0 ? '+' : '') + won(d) + '원</span>';
+  });
+  tb += row('설정인출한도', function(c) { return money(c.lumpUsed, c.lump != null && c.lumpUsed !== c.lump ? '조정 전 ' + won(c.lump) + '원' : ''); });
+  tb += row('의무설정인출한도', function(c) { return c.payTerm ? money(c.imin) : '-'; });
+  tb += row('가능한도 (최대)', function(c) { return money(c.imax); });
+  tb += row('보증금액', function(c) {
+    var g = c.guarantee || {};
+    if (g.error) return '<small style="color:#777;">' + g.error + '</small>';
+    return money(g.amount, g.amount120 != null ? '120% ' + won(g.amount120) + '원' : '');
+  });
+  return { thead: th, tbody: tb };
+}
+function renderCompareTable(all, idx) {
+  var t = compareTableHtml(all, idx);
+  $('pThead').innerHTML = t.thead;
+  $('pTbody').innerHTML = t.tbody;
+}
+function showCompareCol(all, idx) {
+  var col = all.cols && all.cols[idx]; if (!col) return;
+  S.pensionAll = all; S.cmpIdx = idx; S.pickedCol = 0;
+  var r = {}; Object.keys(col).forEach(function(k) { r[k] = col[k]; });
+  r.notes = (all.notes || []).concat(col.notes || []);
+  S.pensionRes = r;
+  renderPension(r);
+  renderCompareTable(all, idx);
+  applyPensionToApplication(r, 0);
+}
 
 function renderPension(r) {
   $('resultSec').style.display = '';

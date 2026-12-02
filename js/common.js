@@ -30,6 +30,8 @@ var S = {
   base: '',
   officetel: false,
   pensionRes: null,
+  pensionAll: null, // 지급기간 비교(payTerm=-1) 응답 전체. 비교가 아니면 null
+  cmpIdx: 0,        // 비교 응답에서 선택한 열 번호
   pickedCol: 0
 };
 

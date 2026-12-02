@@ -155,6 +155,8 @@ $('calcBtn').onclick = function() {
       under25: $('under25').value
     })
   }).then(function(r) {
+    if (r && r.compare) { showCompareCol(r, 0); return; }
+    S.pensionAll = null; S.cmpIdx = 0;
     S.pensionRes = r;
     S.pickedCol = 0;
     renderPension(r);
@@ -168,6 +170,12 @@ $('calcBtn').onclick = function() {
 };
 
 window.pickPensionCol = function(idx) {
+  if (S.pensionAll) {
+    var cc = S.pensionAll.cols[idx]; if (!cc) return;
+    showCompareCol(S.pensionAll, idx);
+    showToast('신청서 지급방식에 [' + cc.label + '] 반영 완료');
+    return;
+  }
   if (!S.pensionRes) return;
   S.pickedCol = idx;
   renderPension(S.pensionRes);

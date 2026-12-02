@@ -2,17 +2,21 @@
 
 최신 항목을 위에 적습니다.
 
+## 2026-12-02 · 확정기간혼합 비교 화면 (화면)
+- 지급기간 선택에 "확정기간혼합 (가입 가능한 기간 모두 비교)"(값 -1)를 추가했다. 기본값은 계속 "종신"이다.
+- 비교 조회는 종신 정액형 열과 연소자 나이에 맞는 확정기간 열을 한 표에 보여 준다. 행: 월지급금, 종신 정액형 대비 차이, 설정인출한도, 의무설정인출한도, 가능한도, 보증금액.
+- 열을 누르면 그 열이 `S.pensionRes`가 되어 요약 줄·보증금액·그래프·담보방식 추천·신청서 지급방식("확정혼합 / 정액형(N년)")이 따라간다. 비교 응답 전체는 `S.pensionAll`, 선택한 열은 `S.cmpIdx`.
+- 해당 연령에 가입 가능한 확정기간이 없으면 비교 항목을 선택할 수 없고 종신으로 되돌린다.
+- 변경 파일: `index.html`, `js/pension.js`(`compareTableHtml`·`renderCompareTable`·`showCompareCol`·`updatePayTermOptions`), `js/main.js`, `js/common.js`. 시험: `tests/compare-logic.js`(의존 패키지 없음), `tests/ui-compare.js`(jsdom 필요).
+- Worker는 v6.18(앞선 항목)과 함께 배포해야 비교 조회가 동작한다. 배포 전에는 -1 선택 시 Worker 오류가 날 수 있다.
+- 되돌릴 지점: 커밋 `5840a87`
+
 ## 2026-12-02 · v6.18 — 확정기간혼합 비교 모드 (Worker)
 - `/api/pension`에 `payTerm: -1`을 추가했다. 종신 정액형 1열 + 연소자 나이에 맞는 확정기간혼합(10·15·20·25·30년) 열을 `cols[]`로 한 번에 돌려준다.
 - 열마다 `payTerm`, `label`, `lumpUsed`, `imin`, `imax`, `guarantee`, `notes`, `rows`를 따로 담는다(의무설정인출한도·인출금 조정값·보증금액이 기간별로 다를 수 있음).
 - 호출은 종신 열 1~3번 + 확정 기간당 2번(최대 약 11번). 기존 `payTerm` 0·10~30 동작은 그대로다.
 - 화면(열 표시·선택 연동)은 다음 커밋에서 반영한다. 시험: `tests/worker-compare.mjs`.
 - 되돌릴 지점: 커밋 `0420406`
-
-## 2026-11-25 운영용 저장소 첫 페이지 교체
-
-- `windstorm2/home_pension`(운영용): `index_old.html`("주택연금 서류 가이드")를 `index.html`로, 기존 `index.html`(통합 상담·신청 보조도구 v6.0, 한 파일)을 `index_new.html`로 이름 변경(커밋 `9e2fe8c`). 사용자 요청. 내용 변경 없음. 다른 파일의 참조는 없음을 확인
-- 이 저장소(`test`)의 코드는 변경 없음
 
 ## 2026-12-02 확정기간혼합방식 추가 (Worker v6.17)
 - 예상연금 입력에 "지급기간(종신 / 확정기간혼합 10·15·20·25·30년)" 선택을 추가했습니다. 선택한 방식으로 한 번 조회합니다(종신과 동시 조회는 하지 않음).
@@ -157,6 +161,11 @@
 ## 2026-11-25 17:55 Worker v6.6: 브이월드 호출에 domain 추가
 - `worker/worker.js` v6.6: `vworldCall`·`vworldRaw`가 `domain` 변수를 보냅니다(기본 `https://windstorm2.github.io/home_pension/`, 변수 `VWORLD_DOMAIN`으로 변경 가능). 브라우저 시험에서 `domain`이 없으면 `INCORRECT_KEY`가 나왔습니다.
 - 백업: `backup/202611251750/worker_v6.5_before.js`. 요건정의 3.1에 `ldaregList` 요청변수와 시험 결과 기록.
+
+## 2026-11-25 운영용 저장소 첫 페이지 교체
+
+- `windstorm2/home_pension`(운영용): `index_old.html`("주택연금 서류 가이드")를 `index.html`로, 기존 `index.html`(통합 상담·신청 보조도구 v6.0, 한 파일)을 `index_new.html`로 이름 변경(커밋 `9e2fe8c`). 사용자 요청. 내용 변경 없음. 다른 파일의 참조는 없음을 확인
+- 이 저장소(`test`)의 코드는 변경 없음
 
 ## 2026-11-24 18:00 Worker v6.5: 대지권등록 호출 실패 대응
 
