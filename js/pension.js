@@ -47,19 +47,14 @@ var PAY_TERM_RULE = [[10, 65, 74], [15, 60, 74], [20, 55, 68], [25, 55, 63], [30
 function updatePayTermOptions() {
   var sel = $('payTerm'); if (!sel) return;
   var age = (typeof colInputs === 'function') ? colInputs().age : null;
-  PAY_TERM_RULE.forEach(function(r) {
-    var o = sel.querySelector('option[value="' + r[0] + '"]'); if (!o) return;
-    var ok = age == null || (age >= r[1] && age <= r[2]);
-    o.disabled = !ok;
-    o.textContent = '확정기간혼합 ' + r[0] + '년' + (age != null && !ok ? ' (대상 ' + r[1] + '~' + r[2] + '세 아님)' : '');
-  });
+  /* 지급기간은 "종신" 또는 "확정기간혼합"(가입 가능한 기간별 비교) 두 가지만 고른다. 대상 기간이 없는 나이면 확정 항목을 막는다. */
   var oc = sel.querySelector('option[value="-1"]');
   if (oc) {
     var any = age == null || PAY_TERM_RULE.some(function(r) { return age >= r[1] && age <= r[2]; });
     oc.disabled = !any;
-    oc.textContent = '확정기간혼합 (가입 가능한 기간 모두 비교)' + (!any ? ' (대상 기간 없음)' : '');
+    oc.textContent = '확정기간혼합 (가입 가능한 기간별 비교)' + (!any ? ' (대상 기간 없음)' : '');
   }
-  if (sel.options[sel.selectedIndex].disabled) sel.value = '0';
+  if (sel.options[sel.selectedIndex] && sel.options[sel.selectedIndex].disabled) sel.value = '0';
 }
 
 /* 저장된 이자율. 예전 버전이 99(숨김 코드)나 `**`를 저장해 둔 경우 읽지 않고 지운다. */

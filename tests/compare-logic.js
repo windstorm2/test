@@ -4,7 +4,7 @@ let fail=0; const ok=(c,m)=>{console.log((c?'OK ':'FAIL ')+m); if(!c) fail++;};
 const code=fs.readFileSync(path.join(__dirname,'..','js','pension.js'),'utf8');
 const el=()=>({innerHTML:'',textContent:'',style:{}});
 const els={pThead:el(),pTbody:el()};
-const mkSel=v=>{const o=['0','-1','10','15','20','25','30'].map(x=>({value:x,disabled:false,textContent:''}));
+const mkSel=v=>{const o=['0','-1'].map(x=>({value:x,disabled:false,textContent:''}));
   return {value:v,options:o,get selectedIndex(){return o.findIndex(x=>x.value===this.value)},querySelector(q){const m=q.match(/value="(-?\d+)"/);return o.find(x=>x.value===m[1])||null}};};
 let sel=mkSel('0'),age=65;
 const ctx={S:{pensionRes:null,pensionAll:null,cmpIdx:0,pickedCol:0},won:v=>Number(v).toLocaleString('en-US'),$:id=>id==='payTerm'?sel:els[id],colInputs:()=>({age}),localStorage:{}};
@@ -29,9 +29,9 @@ ok(els.pThead.innerHTML.includes('✓ 신청서 반영됨')&&els.pTbody.innerHTM
 ctx.showCompareCol(all,0); ok(ctx.S.pensionRes.method==='01'&&all.cols[2].notes.length===1,'종신 열 선택, 원본 열 보존');
 // 지급기간 선택 항목
 const st=a=>{age=a;sel=mkSel('-1');ctx.updatePayTermOptions();return sel.options.map(o=>o.value+(o.disabled?'x':'')).join(',')+'|'+sel.value;};
-ok(st(65)==='0,-1,10,15,20,25x,30x|-1','65세: 10·15·20 선택 가능, 비교 선택 유지');
-ok(st(56)==='0,-1,10x,15x,20,25,30|-1','56세: 20·25·30');
-ok(st(54)==='0,-1x,10x,15x,20x,25x,30x|0','54세: 비교 항목 비활성 → 종신으로 되돌림');
-ok(st(75)==='0,-1x,10x,15x,20x,25x,30x|0','75세: 대상 기간 없음');
+ok(st(65)==='0,-1|-1','65세: 종신·확정 두 항목, 확정 선택 유지');
+ok(st(56)==='0,-1|-1','56세: 확정 선택 가능');
+ok(st(54)==='0,-1x|0','54세: 확정 항목 비활성 → 종신으로 되돌림');
+ok(st(75)==='0,-1x|0','75세: 대상 기간 없음');
 ok(sel.options[1].textContent.includes('대상 기간 없음'),'비활성 사유 표기');
 console.log(fail?'FAILED '+fail:'ALL PASS'); process.exit(fail?1:0);
