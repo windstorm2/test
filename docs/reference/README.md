@@ -9,4 +9,4 @@
 | `collateral-comparison.md` | 담보방식 비교, 위험 분석, 추천안(일부 오류는 `docs/HANDOFF.md` 9번 참고) |
 | `registry-docs-prototype.html` | 등기서류(위임장·확인서면) 자동 작성 시제품. `forms/` 개발 때 참고 |
 
-나누기 전 통합 도구 v6.0(한 파일)과 Worker v6.2 등 이전 코드는 git 기록에 있습니다(`git log -- backup/`).
+나누기 전 통합 도구 v6.0(한 파일)과 Worker v6.2 등 이전 코드는 2026-12-02 기록 통합으로 사라졌습니다.
