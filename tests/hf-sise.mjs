@@ -1,0 +1,10 @@
+import w from '../worker/worker.js';
+const calls=[];
+globalThis.fetch=async(u,o)=>{calls.push([u,o.body]);
+ if(u.endsWith('selListAddr'))return new Response(JSON.stringify({_system_:{resultcode:'0000'},_data_:{listReVoCoa110m002:[{zpcd:'46542',stnmDtad:'부산광역시 북구 학사로17번길 31 (수정강변타운)'}]}}));
+ return new Response(JSON.stringify({_system_:{resultcode:'0000'},_data_:{listKabSise:[{excvArea:49.82,pyngArea:20,rschDy:'20261123',ptyTypeNm:null,trdAvgPrc:'21250',trdBttmPrc:'19500',trdTopPrc:'23000'},{excvArea:59.4,pyngArea:24,rschDy:'20261123',ptyTypeNm:'A',trdAvgPrc:'27500',trdBttmPrc:'25000',trdTopPrc:'30000'}],listKbSise:[{excvArea:49.82,splyArea:67.69,pyngArea:20,rschDy:'20261123',trdAvgPrc:'22000',trdBttmPrc:'21000',trdTopPrc:'23000'}]}}));};
+const env={SESSION_SECRET:''};
+const r=await w.fetch(new Request('https://x.workers.dev/api/sise?zipNo=46542&roadAddr='+encodeURIComponent('부산광역시 북구 학사로17번길 31')),env);
+console.log(r.status,JSON.stringify(await r.json()));console.log(calls.map(c=>c[1].slice(0,140)));
+globalThis.fetch=async()=>new Response('<html>blocked</html>',{status:403});
+console.log(JSON.stringify(await (await w.fetch(new Request('https://x.workers.dev/api/sise?zipNo=1&roadAddr='+encodeURIComponent('서울특별시 종로구 청와대로 1')),env)).json()));

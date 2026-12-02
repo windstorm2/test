@@ -1,0 +1,5 @@
+{
+  "name": "homepension-tests",
+  "private": true,
+  "dependencies": { "jsdom": "^31.0.1" }
+}

@@ -1,0 +1,13 @@
+# tests
+
+실제 서버나 브라우저 없이 돌리는 간단한 시험 모음입니다(Node 18 이상).
+
+| 파일 | 하는 일 | 실행 |
+|---|---|---|
+| `smoke.js` | 가상 브라우저(jsdom)로 `index.html`을 열어 스크립트 오류가 없는지 확인 | `cd tests && npm i && node smoke.js` |
+| `ui-guarantee.js` | 보증금액 표시, 그래프 입력칸, 설정세금 표시 확인 | `node ui-guarantee.js` |
+| `worker-guarantee.mjs` | Worker가 `guarantee`를 돌려주는지, 변수 누락 시 오류 표시, `/api/calc` 삭제 확인(HF 호출은 가짜 응답) | `node worker-guarantee.mjs` |
+| `hf-sise.mjs` | HF 시세 응답 해석 확인(가짜 응답) | `node hf-sise.mjs` |
+
+- 모두 통과/실패 표시 대신 결과를 출력하므로 출력 내용을 읽고 판단합니다.
+- 실제 HF·공공데이터 서버 호출은 시험하지 않습니다. 그건 배포한 화면에서 사용자가 확인합니다.
