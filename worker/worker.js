@@ -1,5 +1,5 @@
 /**
- * 주택연금 상담 보조도구 v6.17 — Cloudflare Worker API 전용
+ * 주택연금 상담 보조도구 v6.18 — Cloudflare Worker API 전용
  * Secrets:
  *  - DATA_GO_KR_KEY : 공공데이터포털 일반 인증키
  *  - JUSO_CONFM_KEY : 도로명주소 검색API 승인키
@@ -1273,7 +1273,31 @@ async function hfCall5(p, ctx) {
   return { amt: num(it.monPmtAmt), imax: num(it.lmaxAmt ?? it.ImaxAmt), imin: num(it.lminAmt) };
 }
 
+/* 지급기간 비교(payTerm = -1): 종신 정액형 1열 + 연소자 나이에 맞는 확정기간혼합 열을 한 번에 만든다.
+ * 열마다 pensionOne(종신) 또는 pensionFixedTerm(확정)이 자기 인출금 조정값·의무설정인출한도·보증금액을 따로 계산해 열 안에 담는다.
+ * 호출 수: 종신 열 1~3번(한도 확인 포함) + 확정 기간당 2번 → 최대 약 11번으로 요청당 한도(50번)에 여유가 있다.
+ * payTerm이 -1이 아니면 기존 동작(pensionOne) 그대로다. */
 async function pensionV5(b, ctx, env) {
+  if (Number(b.payTerm) !== -1) return pensionOne(b, ctx, env);
+  const a1 = ageOf8(b.ownerBirth), a2 = b.spouseBirth ? ageOf8(b.spouseBirth) : null;
+  const age = a1 == null ? null : (a2 != null ? Math.min(a1, a2) : a1);
+  const terms = age == null ? [] : Object.keys(TERM_RULE).map(Number).sort((x, y) => x - y).filter(t => age >= TERM_RULE[t][1] && age <= TERM_RULE[t][2]);
+  const labelOf = t => (t ? `확정혼합 ${t}년` : '종신 정액형');
+  const settled = await Promise.all([0, ...terms].map(async t => {
+    try {
+      const v = await pensionOne({ ...b, payTerm: t, noIncr: t === 0 }, ctx, env);
+      if (t === 0) v.rows = v.rows.slice(0, 1); // 비교표의 종신 열은 정액형만
+      return { ok: true, col: { ...v, payTerm: t, label: labelOf(t) } };
+    } catch (e) { return { ok: false, t, msg: e.message }; }
+  }));
+  const cols = settled.filter(x => x.ok).map(x => x.col);
+  if (!cols.length) throw new Error(settled[0].msg);
+  const notes = settled.filter(x => !x.ok).map(x => `${labelOf(x.t)} 열을 만들지 못했습니다: ${x.msg}`);
+  if (!terms.length) notes.push('가입 가능한 확정기간이 없어 종신 정액형만 표시합니다.');
+  return { compare: true, age, terms, housePrc: cols[0].housePrc, cols, notes };
+}
+
+async function pensionOne(b, ctx, env) {
   const housePrc = Math.round(Number(b.housePrc));
   if (!housePrc || !/^\d{8}$/.test(b.ownerBirth || '')) throw new Error('평가주택가격·신청자 생년월일을 확인하세요');
   if (b.spouseBirth && !/^\d{8}$/.test(b.spouseBirth)) throw new Error('배우자 생년월일을 확인하세요');
@@ -1344,7 +1368,7 @@ async function pensionV5(b, ctx, env) {
     return { code, label, afterYear, first: a, after: afterYear ? cut : a, error: null };
   };
 
-  const incr = CFG.INCR_METHODS.includes(method);
+  const incr = CFG.INCR_METHODS.includes(method) && !b.noIncr; // noIncr: 비교 모드의 종신 열은 정액형만
   const rows = [];
   for (const [code, label, afterYear] of CFG.INDC) {
     if (code === '01') rows.push(makeRow(code, label, afterYear, first));
