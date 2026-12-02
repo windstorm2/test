@@ -7,6 +7,8 @@
 | `smoke.js` | 가상 브라우저(jsdom)로 `index.html`을 열어 스크립트 오류가 없는지 확인 | `cd tests && npm i && node smoke.js` |
 | `ui-guarantee.js` | 보증금액 표시, 그래프 입력칸, 설정세금 표시 확인 | `node ui-guarantee.js` |
 | `worker-guarantee.mjs` | Worker가 `guarantee`를 돌려주는지, 변수 누락 시 오류 표시, `/api/calc` 삭제 확인(HF 호출은 가짜 응답) | `node worker-guarantee.mjs` |
+| `worker-fixedterm.mjs` | 확정기간혼합 산출(연령 제한, 의무설정인출한도 자동 조정, 보증금액) 확인(가짜 응답) | `node worker-fixedterm.mjs` |
+| `ui-fixedterm.js` | 지급기간 선택지 연령별 비활성화, 확정혼합 결과 표시·신청서 반영 확인 | `node ui-fixedterm.js` |
 | `hf-sise.mjs` | HF 시세 응답 해석 확인(가짜 응답) | `node hf-sise.mjs` |
 
 - 모두 통과/실패 표시 대신 결과를 출력하므로 출력 내용을 읽고 판단합니다.

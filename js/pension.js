@@ -14,7 +14,7 @@
  *          보증잔액 = round(기준 + 보증료 + 이자, 0)
  * 보증금액 = 마지막 회차 보증잔액을 100만 원 단위로 내림 */
 /* monthly: 숫자(모든 회차 같은 월지급금) 또는 { first, after, from } (from회차부터 after, 그 전은 first. 초기증액형 그래프용) */
-function guaranteeRun(monthly, housePrc, ratePct, age, lump, keep) {
+function guaranteeRun(monthly, housePrc, ratePct, age, lump, keep, payMonths) {
   var payAt = typeof monthly === 'object' ? function(i) { return i >= monthly.from ? monthly.after : monthly.first; } : function() { return monthly; };
   var firstPay = typeof monthly === 'object' ? monthly.first : monthly;
   if (!(firstPay > 0) || !(housePrc > 0) || age == null || !(ratePct >= 0) || ratePct > 30) return null; // 이자율 30% 초과는 입력 오류로 본다
@@ -27,7 +27,7 @@ function guaranteeRun(monthly, housePrc, ratePct, age, lump, keep) {
   var ser = keep ? { lump: [lumpAmt], pay: [0], fee: [initFee], intr: [0], bal: [init] } : null;
   var cumFee = initFee, cumIntr = 0, cumPay = 0;
   for (var i = 1; i <= months; i++) {
-    var pay = payAt(i);
+    var pay = i <= (payMonths > 0 ? payMonths : Infinity) ? payAt(i) : 0; // 확정기간은 지급기간 동안만 월지급금
     cumPay += pay;
     var base = bal + (i === 1 ? init : 0) + pay;
     var fee = Math.floor(base * 0.0095 / 12); // 연보증료율 0.95% (전 회차), 원 단위 내림
@@ -41,6 +41,20 @@ function guaranteeRun(monthly, housePrc, ratePct, age, lump, keep) {
   return { months: months, balance: bal, amount: Math.floor(bal / 1000000) * 1000000, series: ser, effAge: effAge };
 }
 function calcGuarantee(monthly, housePrc, ratePct, age, lump) { return guaranteeRun(monthly, housePrc, ratePct, age, lump, false); }
+
+/* 확정기간혼합 지급기간별 대상 연소자 나이 [기간, 최소, 최대] — worker.js TERM_RULE과 같아야 한다 */
+var PAY_TERM_RULE = [[10, 65, 74], [15, 60, 74], [20, 55, 68], [25, 55, 63], [30, 55, 57]];
+function updatePayTermOptions() {
+  var sel = $('payTerm'); if (!sel) return;
+  var age = (typeof colInputs === 'function') ? colInputs().age : null;
+  PAY_TERM_RULE.forEach(function(r) {
+    var o = sel.querySelector('option[value="' + r[0] + '"]'); if (!o) return;
+    var ok = age == null || (age >= r[1] && age <= r[2]);
+    o.disabled = !ok;
+    o.textContent = '확정기간혼합 ' + r[0] + '년' + (age != null && !ok ? ' (대상 ' + r[1] + '~' + r[2] + '세 아님)' : '');
+  });
+  if (sel.options[sel.selectedIndex].disabled) sel.value = '0';
+}
 
 /* 저장된 이자율. 예전 버전이 99(숨김 코드)나 `**`를 저장해 둔 경우 읽지 않고 지운다. */
 function guaranteeRateSaved() {
@@ -87,7 +101,7 @@ function renderPension(r) {
        item('연소자', (age == null ? '-' : age) + '세') +
        item('주택가격', won(r.housePrc) + '원 <span class="sub">(' + baseTxt + ')</span>') +
        item('지급방식', methodTxt) +
-       item('설정인출한도', won(r.lumpUsed) + ' <span class="sub">(가능한도 ' + (r.imax != null ? won(r.imax) : '-') + (r.lumpUsed !== r.lump ? ' · 조정 전 ' + won(r.lump) : '') + ')</span>') +
+       item('설정인출한도', won(r.lumpUsed) + ' <span class="sub">(가능한도 ' + (r.imax != null ? won(r.imax) : '-') + (r.imin ? ' · 의무설정 ' + won(r.imin) : '') + (r.lumpUsed !== r.lump ? ' · 조정 전 ' + won(r.lump) : '') + ')</span>') +
        '</div>';
   h += '<div class="sum-line">' +
        item('보증금액', '<span id="gAmt"></span> <span id="g120" class="sub"></span>', 'key') +
@@ -171,6 +185,9 @@ function applyPensionToApplication(r, colIdx) {
   } else if (r.method === '02') {
     checkVal = '종신혼합';
     $('pay_honhab').value = indcLabel;
+  } else if (r.method === '04') {
+    checkVal = '확정혼합';
+    $('pay_hwakjung').value = '정액형(' + r.payTerm + '년)';
   } else if (r.method === '06') {
     checkVal = '대출상환_정액형';
   } else if (r.method === '07') {

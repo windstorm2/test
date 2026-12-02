@@ -42,7 +42,7 @@ function updateChart(r) {
   if (rate == null || isNaN(rate) || ci.growth == null || isNaN(ci.growth) || ci.age == null)
     return msg(ASK);
   var sched = { first: row.first, after: row.after != null ? row.after : row.first, from: row.afterYear ? (row.afterYear - 1) * 12 + 1 : Infinity };
-  var run = guaranteeRun(sched, r.housePrc, rate, ci.age, r.lumpUsed || 0, true);
+  var run = guaranteeRun(sched, r.housePrc, rate, ci.age, r.lumpUsed || 0, true, r.payTerm ? r.payTerm * 12 : 0);
   if (!run) return msg('입력값을 확인해 주세요.');
 
   var nAll = run.months, S_ = run.series, g = ci.growth / 100 / 12, age0 = run.effAge;

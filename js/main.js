@@ -149,6 +149,7 @@ $('calcBtn').onclick = function() {
       ownerBirth: ob8,
       spouseBirth: sb8,
       lump: Number($('lump').value) || 0,
+      payTerm: Number($('payTerm').value) || 0,
       basicPension: $('basicPension').value === 'Y',
       oneHouse: $('oneHouse').value === 'Y',
       under25: $('under25').value
@@ -218,3 +219,8 @@ updateDocList();
 
 // Step 5 담보방식 추천 화면 준비
 if (typeof colInit === 'function') colInit();
+
+/* 확정기간 선택지: 연소자 나이에 맞는 기간만 고를 수 있게 한다(공사 안내 '가입 연령별 지급기간') */
+['ownerBirth', 'spouseBirth'].forEach(function(id) { $(id).addEventListener('input', updatePayTermOptions); });
+$('payTerm').onchange = function() { updateDocList(); };
+updatePayTermOptions();

@@ -1,5 +1,5 @@
 /**
- * 주택연금 상담 보조도구 v6.16 — Cloudflare Worker API 전용
+ * 주택연금 상담 보조도구 v6.17 — Cloudflare Worker API 전용
  * Secrets:
  *  - DATA_GO_KR_KEY : 공공데이터포털 일반 인증키
  *  - JUSO_CONFM_KEY : 도로명주소 검색API 승인키
@@ -40,7 +40,10 @@ const METHOD_NAME = {
   '06': '대출상환',
   '07': '우대지급',
   '08': '우대혼합',
+  '04': '확정혼합',
 };
+/* 확정기간혼합방식: 지급기간(년) → [API 지급기간코드, 연소자 최소나이, 최대나이] (공사 안내 '가입 연령별 지급기간', 연소자 기준) */
+const TERM_RULE = { 10: ['06', 65, 74], 15: ['05', 60, 74], 20: ['04', 55, 68], 25: ['03', 55, 63], 30: ['02', 55, 57] };
 
 const fmt = n => (n == null ? '-' : Number(n).toLocaleString('ko-KR'));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -129,7 +132,7 @@ export default {
       if (url.pathname === '/api/health') {
         return json({
           ok: true,
-          version: 'v6.16',
+          version: 'v6.17',
           hasDataKey: !!env.DATA_GO_KR_KEY,
           hasJusoKey: !!env.JUSO_CONFM_KEY,
           hasVworldKey: !!env.VWORLD_KEY,
@@ -142,7 +145,7 @@ export default {
           cache: ctx.cache,
         }, req);
       }
-      if (!url.pathname.startsWith('/api/')) return json({ ok: true, service: 'homepension-api-v6.16' }, req);
+      if (!url.pathname.startsWith('/api/')) return json({ ok: true, service: 'homepension-api-v6.17' }, req);
       if (url.pathname === '/api/login') {
         if (req.method !== 'POST') return json({ error: 'POST only' }, req, 405);
         if (!needLogin(env)) return json({ error: '로그인이 설정되어 있지 않습니다.' }, req, 404);
@@ -190,13 +193,13 @@ function envPct(env, name) {
   if (!Number.isFinite(v) || v < 0 || v >= 30) throw new Error(`기준값(${name}) 미설정`);
   return v;
 }
-function guaranteeAmount(monthly, housePrc, ratePct, age, lump) {
+function guaranteeAmount(monthly, housePrc, ratePct, age, lump, payMonths) {
   const months = 12 * (101 - Math.min(age, 90));
   if (!(months > 0)) return null;
   const rate = ratePct / 100, init = Math.floor(housePrc * 0.01) + Math.max(0, Number(lump) || 0); // 초기보증료 + 일시인출금
   let bal = 0;
   for (let i = 1; i <= months; i++) {
-    const base = bal + (i === 1 ? init : 0) + monthly;
+    const base = bal + (i === 1 ? init : 0) + (i <= (payMonths || Infinity) ? monthly : 0); // 확정기간은 지급기간 동안만 월지급금
     const fee = Math.floor(base * 0.0095 / 12);
     const intr = Math.floor((base + fee) * rate / 12);
     bal = Math.round(base + fee + intr);
@@ -218,12 +221,12 @@ function ageOf8(b8) {
   return a >= 0 && a < 130 ? a : null;
 }
 /* 정액형 월지급금·일시인출금 기준 보증금액(약정금액), 120%, 설정금액(100세말 예상주택가격), 설정세금 참고값 */
-function guaranteeInfo(b, housePrc, monthly, lumpUsed, env) {
+function guaranteeInfo(b, housePrc, monthly, lumpUsed, env, payMonths) {
   try {
     const a1 = ageOf8(b.ownerBirth), a2 = b.spouseBirth ? ageOf8(b.spouseBirth) : null;
     const age = a1 == null ? null : (a2 != null ? Math.min(a1, a2) : a1);
     if (age == null) return { error: '나이 확인 필요' };
-    const g = monthly == null ? null : guaranteeAmount(monthly, housePrc, envPct(env, 'LONGTERM_AVG_IR'), age, lumpUsed);
+    const g = monthly == null ? null : guaranteeAmount(monthly, housePrc, envPct(env, 'LONGTERM_AVG_IR'), age, lumpUsed, payMonths);
     const fut = futureHousePrice(housePrc, age, envPct(env, 'HP_GROWTH_RATE'));
     return {
       age,
@@ -1226,6 +1229,32 @@ function parseSise(d) {
 }
 
 /* ───── 5. 예상연금 산출 v5 ───── */
+/* 확정기간혼합방식(2026-12-02 추가): 정액형만 있고, 인출한도 중 의무설정인출한도(대출한도의 5%, API의 최소한도) 이상을 반드시 인출한도로 설정한다.
+ * 지급기간(10~30년)은 연소자 나이별로 대상이 정해져 있다(TERM_RULE). 우대형은 종신방식만 해당한다. */
+async function pensionFixedTerm(b, term, housePrc, lump, wantPrefer, notes, call, setTermCd, env) {
+  const rule = TERM_RULE[term];
+  if (!rule) throw new Error('확정기간은 10·15·20·25·30년 중에서 고르세요');
+  const a1 = ageOf8(b.ownerBirth), a2 = b.spouseBirth ? ageOf8(b.spouseBirth) : null;
+  const age = a1 == null ? null : (a2 != null ? Math.min(a1, a2) : a1);
+  if (age == null || age < rule[1] || age > rule[2]) throw new Error(`연소자 ${age == null ? '?' : age}세는 확정기간 ${term}년형 대상이 아닙니다 (대상 연령 ${rule[1]}~${rule[2]}세)`);
+  setTermCd(rule[0]);
+  if (wantPrefer) notes.push('우대형은 종신방식만 해당하므로 <b>일반형 확정기간혼합방식</b>으로 산출했습니다.');
+  const probe = await call('04', '01', 0);
+  const imin = probe.error ? null : probe.imin, imax = probe.error ? null : probe.imax;
+  let use = lump;
+  if (imin != null && use < imin) { use = imin; notes.push(`확정기간혼합방식은 의무설정인출한도(${fmt(imin)}원) 이상을 인출한도로 설정해야 하여 <b>${fmt(imin)}원</b>으로 산출했습니다.`); }
+  if (imax != null && use > imax) { use = imax; notes.push(`최대인출한도(${fmt(imax)}원)를 넘어 한도액으로 조정해 산출했습니다.`); }
+  if (probe.error) notes.push(`의무설정인출한도를 확인하지 못했습니다(${probe.error}). 입력한 인출금으로 산출을 시도합니다.`);
+  const r = await call('04', '01', use);
+  const rows = [];
+  for (const [code, label, afterYear] of CFG.INDC) {
+    if (code === '01') rows.push(r.error ? { code, label, afterYear, first: null, after: null, error: r.error } : { code, label, afterYear, first: r.amt, after: r.amt, error: null });
+    else rows.push({ code, label, afterYear, first: null, after: null, error: '확정기간혼합방식은 정액형만 선택 가능' });
+  }
+  const guarantee = guaranteeInfo(b, housePrc, r.error ? null : r.amt, use, env || {}, term * 12);
+  return { method: '04', methodName: `확정혼합(${term}년)`, payTerm: term, prefer: false, lump, lumpUsed: use, imax: imax ?? (r.error ? null : r.imax), imin, status: 'ok', notes, rows, housePrc, guarantee };
+}
+
 async function hfCall5(p, ctx) {
   if (!ctx.env.DATA_GO_KR_KEY) throw new Error('DATA_GO_KR_KEY 미설정');
   ctx.n = (ctx.n || 0) + 1;
@@ -1258,6 +1287,7 @@ async function pensionV5(b, ctx, env) {
     notes.push(`평가주택가격(${fmt(housePrc)}원)이 2억 5,000만 원 이상이므로 우대형 대상에서 제외되어 <b>일반형(종신방식)</b>으로 산출했습니다.`);
   }
 
+  let termCd = '01';
   const call = (m, indc, w) => {
     const p = {
       housePrc: String(housePrc),
@@ -1265,13 +1295,16 @@ async function pensionV5(b, ctx, env) {
       pnsnPayMthdDvcd: m,
       mmPayAmtIndcDvcd: indc,
       joinPersBrthDy: b.ownerBirth,
-      payTermCd: '01',
+      payTermCd: termCd,
     };
     if (b.spouseBirth) p.sposBrthDy = b.spouseBirth;
     if (w > 0) p.wdrwLmtSetpAmt = String(w);
     return hfCall5(p, ctx);
   };
   const limitOf = async m => { const r = await call(m, '01', 0); return r.error ? null : r.imax; };
+
+  const term = Number(b.payTerm) || 0;
+  if (term) return pensionFixedTerm(b, term, housePrc, lump, wantPrefer, notes, call, c => { termCd = c; }, env);
 
   let method = lump === 0 ? (prefer ? '07' : '01') : (prefer ? '08' : '02');
   let status = 'ok', imax = null, lumpUsed = lump, first = null;
