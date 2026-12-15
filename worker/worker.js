@@ -843,6 +843,24 @@ async function bldRaw(sp, ctx) {
 
 async function bldDongs(sp, ctx) {
   const rows = await hub('getBrTitleInfo', lot(sp), ctx, { rows: 300, maxPages: 2 });
+  // 한 단지가 여러 필지(부번)에 걸쳐 있으면 도로명주소의 필지에는 일부 동만 있다(예: 12개 동 중 1~6동).
+  // 같은 본번의 다른 부번을 부번 없이 조회해, 같은 건물명인 동을 합치고 동마다 필지(bun/ji)를 기억한다.
+  const dongLot = {}, lotsSeen = [];
+  for (const r of rows) { const d = norm(r.dongNm); if (d && !dongLot[d]) dongLot[d] = { bun: r.bun, ji: r.ji }; }
+  const mainNm = norm((rows.find(r => isMain(r)) || rows[0] || {}).bldNm);
+  if (mainNm && sp.get('ji') && sp.get('ji') !== '0000' || (mainNm && rows.length && sp.get('wide') === '1')) {
+    try {
+      const { ji, ...noJi } = lot(sp);
+      const wide = await hub('getBrTitleInfo', noJi, ctx, { rows: 300, maxPages: 2 });
+      const have = new Set(rows.map(r => r.mgmBldrgstPk));
+      for (const r of wide) {
+        if (have.has(r.mgmBldrgstPk)) continue;
+        lotsSeen.push({ bun: r.bun, ji: r.ji, bldNm: r.bldNm, dongNm: r.dongNm });
+        const d = norm(r.dongNm);
+        if (norm(r.bldNm) === mainNm && d) { rows.push(r); if (!dongLot[d]) dongLot[d] = { bun: r.bun, ji: r.ji }; }
+      }
+    } catch {}
+  }
   const dongs = [...new Set(rows.map(r => norm(r.dongNm)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko', { numeric: true }));
   const dongFlrs = {}, dongHhlds = {}, dongTotAreas = {};
   let useAprDay = '', maxPlatArea = 0;
@@ -880,6 +898,8 @@ async function bldDongs(sp, ctx) {
 
   return {
     dongs,
+    dongLot,
+    lotsSeen: sp.get('debug') ? lotsSeen : undefined,
     dongFlrs,
     dongHhlds,
     useAprDay: useAprDay || null,

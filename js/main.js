@@ -77,7 +77,7 @@ $('dongSel').onchange = function() {
   var dong = S.bld.dongs[Number(i)];
   resetUnit(); $('hoSel').innerHTML = ''; $('hoSel').disabled = true;
   setPill('stUnit', 'loading', '⏳ ' + dong + ' 호 목록 조회 중...');
-  api('/api/bld/units?' + qs(Object.assign({}, S.addr, { dongNm: dong }))).then(function(units) {
+  api('/api/bld/units?' + qs(Object.assign({}, lotFor(dong), { dongNm: dong }))).then(function(units) {
     S.units = units;
     if (!units.length) {
       setPill('stUnit', 'none', '전유부 목록 없음');

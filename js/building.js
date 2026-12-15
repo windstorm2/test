@@ -366,7 +366,7 @@ function pickAddr(a) {
     fill($('dongSel'), [dLabel], function(x) { return x; }, '동'); $('dongSel').value = '0';
     fill($('hoSel'), [hLabel], function(x) { return x; }, '호'); $('hoSel').value = '0';
     banner('bldMsg', 'info', '<b>' + (dong ? dLabel + ' ' : '') + hLabel + '</b> 조회 중...');
-    loadUnit(dong, ho, null, dongsP);
+    dongsP.catch(function() { return null; }).then(function() { loadUnit(dong, ho, null, dongsP); }); // 동별 필지를 알아낸 뒤 조회
 
     dongsP.then(function(b) {
       if (b && b.dongs && b.dongs.length) {
@@ -420,9 +420,17 @@ function guessFloor(h) {
   return Number(d.slice(0, d.length - 2));
 }
 
+/* 한 단지가 여러 필지에 걸쳐 있으면 동마다 필지(본번·부번)가 다르다. Worker가 알려 준 동별 필지로 주소를 바꿔 조회한다. */
+function lotFor(dong) {
+  var a = S.addr, m = S.bld && S.bld.dongLot, d = String(dong || '').replace(/\s/g, '').toUpperCase();
+  if (!m || !d) return a;
+  var l = m[d] || m[d.replace(/동$/, '') + '동'] || m[d.replace(/동$/, '')];
+  return l && l.bun ? Object.assign({}, a, { bun: l.bun, ji: l.ji }) : a;
+}
+
 function loadUnit(dong, ho, u, dongsP) {
   resetUnit(); S.unit = u;
-  var a = S.addr, p = Object.assign({}, a, { dongNm: dong, hoNm: ho, pks: u ? u.pks.join(',') : '' });
+  var a = lotFor(dong), p = Object.assign({}, a, { dongNm: dong, hoNm: ho, pks: u ? u.pks.join(',') : '' });
 
   setPill('stUnit', 'loading', '⏳ 전유부 조회 중...');
   setPill('stPrice', 'loading', '⏳ 공시가격 대기...');
