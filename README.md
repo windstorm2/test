@@ -8,7 +8,7 @@
 
 ## 현재 상태 (2026-12-02)
 
-- 화면은 main이 최신이며(GitHub Pages 자동 반영), Worker는 `worker/worker.js` v6.16입니다. 로그인(공용 계정, 1시간 만료)이 켜져 있습니다.
+- 화면은 main이 최신이며(GitHub Pages 자동 반영), Worker는 `worker/worker.js` v6.19입니다. 로그인(공용 계정, 1시간 만료)이 켜져 있습니다.
 - 처음 이어받는다면 [docs/HANDOFF.md](docs/HANDOFF.md)를 가장 먼저 읽습니다.
 - 개발용 화면: https://windstorm2.github.io/test/
 - 통합 전 기존 도구와 명세는 [docs/reference/](docs/reference/)에 있습니다.

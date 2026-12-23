@@ -7,7 +7,7 @@
 
 const ALLOWED = new Set([
   'ldaregList', 'ladfrlList', 'getIndvdLandPriceAttr', 'getLandCharacteristics',
-  'getApartHousingPriceAttr', 'getIndvdHousingPriceAttr',
+  'getApartHousingPriceAttr', 'getIndvdHousingPriceAttr', 'getLandUseAttr',
 ]);
 const PASS = new Set(['pnu', 'format', 'numOfRows', 'pageNo', 'stdrYear']);
 const BASE = 'https://api.vworld.kr/ned/data';

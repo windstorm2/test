@@ -337,6 +337,8 @@ function pickAddr(a) {
   var dong = S.parsedDong || '', ho = S.parsedHo || '';
   syncBuildingToApplication(dong, ho);
 
+  startLanduse(a); // 도시계획·정비사업(js/landuse.js)
+
   // 1) HF 인터넷시세 비동기 선조회
   S.sise = null; S.siseLoading = true;
   setPill('stSise', 'loading', '⏳ HF 인터넷시세 조회 중...');
@@ -431,6 +433,7 @@ function lotFor(dong) {
 function loadUnit(dong, ho, u, dongsP) {
   resetUnit(); S.unit = u;
   var a = lotFor(dong), p = Object.assign({}, a, { dongNm: dong, hoNm: ho, pks: u ? u.pks.join(',') : '' });
+  startLanduse(a); // 동마다 필지가 다르면 그 필지로 다시 조회(같은 필지면 건너뜀)
 
   setPill('stUnit', 'loading', '⏳ 전유부 조회 중...');
   setPill('stPrice', 'loading', '⏳ 공시가격 대기...');

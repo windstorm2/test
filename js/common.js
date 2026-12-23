@@ -28,6 +28,9 @@ var S = {
   siseLoading: false,
   siseP: null,
   base: '',
+  landuseKey: '',    // 정비구역 조회를 마친 필지(js/landuse.js)
+  landuseAddr: null,
+  landuseSeq: 0,
   officetel: false,
   pensionRes: null,
   pensionAll: null, // 지급기간 비교(payTerm=-1) 응답 전체. 비교가 아니면 null

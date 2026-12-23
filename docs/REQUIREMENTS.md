@@ -85,6 +85,7 @@
 | `/api/bld/dongs`, `/api/bld/units`, `/api/bld/unit`, `/api/bld/raw` | 동·호 목록, 전용면적, 층, 구조, 사용승인일, 세대수 | 공공데이터포털 건축HUB 건축물대장 |
 | `/api/bld/price` | 공동·개별주택 공시가격 | 브이월드 우선, 없으면 건축HUB |
 | `/api/land` | 지목, 토지면적, 개별공시지가, 대지권 비율 | 브이월드 (대지권은 아래 3.1 참고) |
+| `/api/landuse` | 정비구역 등 지정 여부(전국), 부산 정비사업 후보·단계 | 브이월드 `getLandUseAttr`, 공공데이터포털 부산광역시_정비사업 정보 (아래 3.3) |
 | `/api/sise` | 부동산원·KB 시세 | HF 시세조회 `bank.hf.go.kr/ib/cm/selListAddr`·`selListSiseInfo` (2026-11 개편, 하한·일반·상한평균가, 단위 만원) |
 | `/api/pension` | 예상 월지급금 | 공공데이터포털 HF 월지급금 API |
 
@@ -106,14 +107,22 @@ Worker Secret: `DATA_GO_KR_KEY`, `JUSO_CONFM_KEY`, `VWORLD_KEY`, `BRANCH_TOKEN`(
 
 | 서비스 | 내용 | 쓰임(후보) |
 |---|---|---|
-| `getLandUseAttr` | 토지이용계획(용도지역·지구) | 신탁을 쓸 수 없는 주택 판정 보조(농지 등) |
 | `getBuildingUse` | 용도별 건물 | 복합용도주택 판정 보조 |
 | `getBuildingAge` | 건축물 연령 | 재건축 경과연수 보조 |
 | `getLandMoveAttr` | 토지이동이력 | 지목 변경 확인 |
 | `getPossessionAttr` | 토지소유정보 | 소유·공유 구분(개인정보 포함 여부 확인 필요) |
 | `buldCongNmList`, `buldHoCoList`, `buldFloorCoList`, `buldRlnmList`, `buldSnList` | 대지권등록 기준 건물 동명, 호수, 층, 실명 | 동·호 목록의 보조 출처. 대단지 호출 한도 완화에 쓸 수 있을지 검토 |
 
-이미 쓰는 서비스: `getApartHousingPriceAttr`, `getIndvdHousingPriceAttr`, `getIndvdLandPriceAttr`, `getLandCharacteristics`, `ladfrlList`, `ldaregList`(v6.3).
+이미 쓰는 서비스: `getApartHousingPriceAttr`, `getIndvdHousingPriceAttr`, `getIndvdLandPriceAttr`, `getLandCharacteristics`, `ladfrlList`, `ldaregList`(v6.3), `getLandUseAttr`(v6.19, 정비구역 확인용. 농지 등 신탁 제한 판정에 쓰는 것은 미적용).
+
+### 3.3 도시계획·정비사업 조회 `[코드]` (2026-12-23, v6.19)
+
+- 필지 지정 여부: `getLandUseAttr`에 PNU를 넣어 받은 지정 목록에서 정비구역(코드 `UDT100`)과 이름에 재정비촉진·정비예정구역·주거환경개선 등이 있는 항목을 고릅니다. `cnflcAt` 1 포함, 2 저촉, 3 접함이며 접함은 지정으로 보지 않습니다. `UDT100`은 남천동 148-4의 실제 응답으로 확인했고(2026-12-23), 나머지 이름은 실제 응답으로 확인하지 못했습니다.
+- "지정 없음"과 "조회 실패"를 구분합니다. 오류 코드, 자료 0건, 일부만 받은 경우는 모두 "확인 불가"입니다.
+- 부산 사업 단계: 전체 목록(357건)을 받아 Worker 안에서 비교합니다. 고객 주소는 부산시 API로 보내지 않습니다. 목록은 Worker 메모리에 최대 1시간 둡니다.
+- 두 자료를 잇는 공통 번호가 없어 사업은 "후보"로만 표시합니다. 근거 순서: 동+지번 일치 → 건물명 일치 → 같은 동 → 구역명에 동 이름. 앞의 둘만 유력 후보입니다. 구역 포함 여부는 상담자가 부산시 구역별 페이지와 토지이음에서 확인합니다.
+- 가로주택정비 등 소규모 사업은 정비구역 지정 없이 진행될 수 있어, 지정이 없어도 유력 후보가 있으면 알립니다.
+- 조합 전화번호는 응답에 담지 않습니다. 담보방식 추천 점수(재건축 가능성)에 반영할지는 `[미결]`입니다.
 
 ## 4. 주택가격 산정 `[코드]`
 
