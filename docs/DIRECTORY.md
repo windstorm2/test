@@ -1,6 +1,6 @@
 # 폴더 구조
 
-최종 수정: 2026-12-02
+최종 수정: 2026-12-23
 
 ## 현재 구조
 
@@ -15,6 +15,7 @@ test/
 │  ├─ api.js            지점 접속 토큰, Worker API 호출
 │  ├─ customer.js       Step 1 고객 기본 정보
 │  ├─ building.js       Step 2 주소 검색, 건축물·토지·대지권
+│  ├─ landuse.js        Step 2 도시계획·정비사업 조회
 │  ├─ price.js          공시가격 조회, Step 3 주택가격 산정
 │  ├─ pension.js        Step 4 예상연금
 │  ├─ chart.js          보증잔액 구성·주택가격 예상경로 그래프(입력한 이자율·상승률로 그림, 95세까지 표시)
@@ -32,7 +33,7 @@ test/
 ├─ forms/               출력 서식 (아직 비어 있음)
 ├─ tests/               간단한 시험 모음 (tests/README.md)
 ├─ vercel-relay/        브이월드 중계 서버(Vercel). Worker 직접 호출이 520으로 막혀 추가
-└─ worker/              Cloudflare Worker 코드 (worker.js v6.16)
+└─ worker/              Cloudflare Worker 코드 (worker.js v6.19)
 ```
 
 Git은 빈 폴더를 저장하지 못하므로 `forms/`에는 안내용 `README.md`를 두었습니다.
@@ -45,6 +46,7 @@ Git은 빈 폴더를 저장하지 못하므로 `forms/`에는 안내용 `README.
 | `js/api.js` | 0. API 통신 및 토큰 체크 | `token`, `api`, `checkToken` |
 | `js/customer.js` | 1. 고객 기본 정보 | `ymd6To8`, `targetLumpAmt`, `recalcInchulBalance`, `validYmd6` |
 | `js/building.js` | 2. 주소 검색, 건축물·토지·대지권 요약 | `searchAddrUI`, `resetUnit`, `mapPurpsToHouseType`, `formatStandardHouseAddr`, `computeBestLandRight`, `landRightWhy`, `syncBuildingToApplication`, `normDongKey`, `getBuildingMaxFloor`, `shortStrct`, `buildCompactSummary`, `renderBldBanner`, `startLandFetch`, `pickAddr`, `guessFloor`, `loadUnit` |
+| `js/landuse.js` | 2. 도시계획·정비사업 조회 | `luEsc`, `luNames`, `luVerdict`(판정만), `luBizTable`, `luRender`, `startLanduse` |
 | `js/price.js` | 공시가격 조회, 3. 주택가격 산정 기준 | `calcTargetRatio`, `buildPageOrder`, `startPriceFetch`, `bldPriceSummary`, `isApt`, `sisePrice`, `ratio`, `hsprcConv`, `siseNear`, `bestSise`, `buildPriceOptions`, `applyPrice`, `priceNotes`, `baseLabel` |
 | `js/pension.js` | 4. 예상연금 조회 | `renderPension`, `applyPensionToApplication`, `updateLumpGuideBadge` |
 | `js/application.js` | 5. 신청서 주소 동기화, 맞춤형 필요서류 생성 | `syncAddr`, `isPreferentialNow`, `updateDocList`, `copyDocListText`, `autoFitPage`, `resetAll` |
@@ -79,7 +81,7 @@ Git은 빈 폴더를 저장하지 못하므로 `forms/`에는 안내용 `README.
 | 폴더 | 들어갈 내용 |
 |---|---|
 | `forms/` | 개인정보 동의서, 확약서, 약정서, 등기서류, 설명서. 공통 데이터를 읽어 자동으로 채움 |
-| `worker/worker.js` | Worker 코드(v6.16). Cloudflare 배포는 별도로 해야 함 |
+| `worker/worker.js` | Worker 코드(v6.19). Cloudflare 배포는 별도로 해야 함 |
 
 ## 이전 상태로 되돌리기
 
@@ -89,6 +91,6 @@ Git은 빈 폴더를 저장하지 못하므로 `forms/`에는 안내용 `README.
 ## v6.1 추가 (2026-11-23)
 
 - `js/collateral.js` : Step 5 담보방식 추천. `colEval(inp)`(계산만, 화면을 건드리지 않음), `colInputs()`, `colRender(r)`, `colRefresh()`, `colInit()`, 상수 `COL_Q`(선호 문항), `COL_LIFE`(기대여명 표)
-- script 순서: common → api → customer → building → price → pension → application → collateral → main
+- script 순서: common → api → customer → building → landuse → price → pension → chart → application → collateral → main
 - `js/main.js` 끝에서 `colInit()`을, `js/application.js`의 `updateDocList()` 첫머리에서 `colRefresh()`를 부릅니다
 - `S.userBase` : 상담자가 가격 기준을 직접 골랐는지 표시. `js/main.js`에서 켜고 `js/building.js`의 `resetUnit()`에서 끕니다

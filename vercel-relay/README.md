@@ -16,6 +16,9 @@ Cloudflare Worker가 브이월드를 직접 부르면 HTTP 520으로 막혀서(2
    - `VWORLD_RELAY_SECRET` = 위 `RELAY_SECRET`과 같은 값 (**Secret**으로)
 6. Worker v6.8 코드를 Deploy합니다.
 
+## 허용 목록을 바꿨을 때
+- `api/vworld.js`의 `ALLOWED`를 고치면 Vercel에 다시 배포해야 합니다. v6.19에서 `getLandUseAttr`(토지이용계획)를 추가했습니다.
+
 ## 시험
 - Worker `/api/health`에 `"vworldRelay": true`가 보여야 합니다.
 - 남천동 101동 102호를 조회하면 대지권 비율이 나옵니다.
