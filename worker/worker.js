@@ -1,5 +1,5 @@
 /**
- * 주택연금 상담 보조도구 v6.18 — Cloudflare Worker API 전용
+ * 주택연금 상담 보조도구 v6.19 — Cloudflare Worker API 전용
  * Secrets:
  *  - DATA_GO_KR_KEY : 공공데이터포털 일반 인증키
  *  - JUSO_CONFM_KEY : 도로명주소 검색API 승인키
@@ -132,7 +132,7 @@ export default {
       if (url.pathname === '/api/health') {
         return json({
           ok: true,
-          version: 'v6.18',
+          version: 'v6.19',
           hasDataKey: !!env.DATA_GO_KR_KEY,
           hasJusoKey: !!env.JUSO_CONFM_KEY,
           hasVworldKey: !!env.VWORLD_KEY,
@@ -145,7 +145,7 @@ export default {
           cache: ctx.cache,
         }, req);
       }
-      if (!url.pathname.startsWith('/api/')) return json({ ok: true, service: 'homepension-api-v6.18' }, req);
+      if (!url.pathname.startsWith('/api/')) return json({ ok: true, service: 'homepension-api-v6.19' }, req);
       if (url.pathname === '/api/login') {
         if (req.method !== 'POST') return json({ error: 'POST only' }, req, 405);
         if (!needLogin(env)) return json({ error: '로그인이 설정되어 있지 않습니다.' }, req, 404);
@@ -172,6 +172,7 @@ export default {
         case '/api/bld/raw':   return json(await bldRaw(sp, ctx), req);
         case '/api/bld/price': return json(await bldPriceChunk(sp, ctx), req);
         case '/api/land':      return json(await landInfo(sp, ctx), req);
+        case '/api/landuse':   return json(await landUseInfo(sp, ctx), req);
         case '/api/sise':      return json(await hfSise(sp), req);
         case '/api/pension':   return json(await pensionV5(await req.json(), ctx, env), req);
       }
@@ -713,6 +714,183 @@ async function landInfo(sp, ctx) {
     aptPubPrice,
     aptPubYear,
   };
+}
+
+/* ───── 2-1. 토지이용계획(지역지구 지정) · 부산 정비사업 단계 (/api/landuse) ─────
+ * 두 자료를 잇는 공통 번호가 없다. 필지의 지정 여부는 사실로, 부산 사업은 "후보"로만 돌려주고 확정은 상담자가 한다.
+ * 고객 주소는 부산시 API로 보내지 않는다. 부산 전체 목록을 받아 Worker 안에서 비교한다. */
+const LU_REDEV = /정비구역|정비예정구역|재정비촉진|재개발|재건축|주거환경개선|주거환경관리|소규모주택정비|가로주택정비/;
+const LU_REDEV_NOT = /농어촌|하천|광고|공업|산업/; // 이름에 "정비구역"이 들어가도 주택 정비사업이 아닌 것
+const LU_RELATED = /도시개발구역|지구단위계획구역|개발행위허가\s*제한|도시재생|공공주택지구|토지거래/;
+
+async function fetchLandUse(pnu, ctx) {
+  if (!vworldReady(ctx)) return { status: 'fail', reason: 'VWORLD_KEY 미등록' };
+  const rows = [];
+  let total = 0;
+  for (let pageNo = 1; pageNo <= 5; pageNo++) {
+    const r = await vworldRaw('getLandUseAttr', { pnu, numOfRows: '500', pageNo: String(pageNo) }, ctx, 'json');
+    let j = null;
+    try { j = JSON.parse(r.text); } catch {}
+    const d = j && j.landUses;
+    if (r.status !== 200 || !d) {
+      const why = (j && j.error) || String(r.text || '').replace(/<[^>]*>/g, ' ').trim().slice(0, 80);
+      const old = /허용되지 않은 서비스/.test(why) ? ' (중계 서버 재배포 필요)' : '';
+      return { status: 'fail', reason: `브이월드 HTTP ${r.status}${why ? ': ' + why : ''}${old}` };
+    }
+    // 정상 응답은 resultCode가 빈 값이다. 값이 있으면 INVALID_TYPE, INCORRECT_KEY 같은 오류다.
+    if (d.resultCode) return { status: 'fail', reason: `${d.resultCode} ${d.resultMsg || ''}`.trim() };
+    const got = d.field ? [].concat(d.field) : [];
+    rows.push(...got);
+    total = Number(d.totalCount) || rows.length;
+    if (!got.length || rows.length >= total) break;
+  }
+  // 필지에는 용도지역이 있는 것이 정상이므로 0건은 "지정 없음"이 아니라 조회 실패로 본다.
+  if (!rows.length) return { status: 'fail', reason: '토지이용계획 자료가 0건입니다(필지번호 확인 필요)' };
+  if (rows.length < total) return { status: 'fail', reason: `토지이용계획 ${total}건 중 ${rows.length}건만 받았습니다` };
+
+  const all = [];
+  let updated = '';
+  for (const x of rows) {
+    const name = String(x.prposAreaDstrcCodeNm || '').trim();
+    const code = String(x.prposAreaDstrcCode || '');
+    const rel = { 1: '포함', 2: '저촉', 3: '접함' }[x.cnflcAt] || String(x.cnflcAtNm || '');
+    if (String(x.lastUpdtDt || '') > updated) updated = String(x.lastUpdtDt);
+    if (!name || all.some(a => a.code === code && a.name === name && a.rel === rel)) continue;
+    const redev = code === 'UDT100' || (LU_REDEV.test(name) && !LU_REDEV_NOT.test(name)); // UDT100 = 정비구역(2026-12-23 실제 응답으로 확인)
+    all.push({ name, code, rel, kind: redev ? 'redev' : LU_RELATED.test(name) ? 'related' : 'other' });
+  }
+  return { status: 'ok', updated, all };
+}
+
+const BUSAN_BIZ = 'https://apis.data.go.kr/6260000/MaintenanceBusinessStatus1/getMaintenanceBusiness1';
+const BUSAN_ROWS = 100;
+const BUSAN_MEMO_MS = 60 * 60 * 1000;
+let busanMemo = null; // 공개 자료(사업 목록)만 잠깐 기억한다. 고객 주소는 담지 않는다.
+
+async function busanPage(pageNo, ctx) {
+  ctx.n = (ctx.n || 0) + 1;
+  const q = new URLSearchParams({ serviceKey: ctx.env.DATA_GO_KR_KEY, pageNo: String(pageNo), numOfRows: String(BUSAN_ROWS), resultType: 'json' });
+  let res, text;
+  try {
+    res = await fetch(`${BUSAN_BIZ}?${q}`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(12000) });
+    text = await res.text();
+  } catch { throw new Error('부산시 API 응답 없음'); }
+  let j = null;
+  try { j = JSON.parse(text); } catch {}
+  const h = j?.response?.header;
+  if (!res.ok || !h || h.resultCode !== '00') {
+    const m = h?.resultMsg || (text.match(/<returnAuthMsg>([^<]+)/) || text.match(/<errMsg>([^<]+)/) || [])[1] || '';
+    throw new Error(`부산시 API HTTP ${res.status}${m ? ': ' + m : ''}`);
+  }
+  const raw = j.response.body?.items?.item;
+  return { total: Number(j.response.body?.totalCount) || 0, items: raw ? [].concat(raw) : [] };
+}
+
+async function busanList(ctx) {
+  if (busanMemo && Date.now() - busanMemo.t < BUSAN_MEMO_MS) return busanMemo.items;
+  if (!ctx.env.DATA_GO_KR_KEY) throw new Error('DATA_GO_KR_KEY 미설정');
+  const first = await busanPage(1, ctx);
+  const pages = Math.min(10, Math.ceil(first.total / BUSAN_ROWS));
+  const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, i) => busanPage(i + 2, ctx)));
+  const items = [first, ...rest].flatMap(p => p.items);
+  if (!items.length || items.length < first.total) throw new Error(`부산시 사업 ${first.total}건 중 ${items.length}건만 받았습니다`);
+  busanMemo = { t: Date.now(), items };
+  return items;
+}
+
+const BUSAN_GU = /부산진구|해운대구|영도구|동래구|사하구|금정구|강서구|연제구|수영구|사상구|기장군|중구|서구|동구|남구|북구/;
+const noCity = s => String(s || '').replace(/부산(광역시|시)|부산(?=\s)/g, ' ').replace(/\s+/g, ' ').trim(); // "부산진구"의 "부산"은 남긴다
+/* 명장1동 → 명장동. 동대신동2가는 그대로 둔다 */
+const dongKey = s => String(s || '').replace(/\s/g, '').replace(/제?\d[\d.,·]*동$/, '동');
+const sameDong = (a, b) => {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  return /\d가$/.test(a) !== /\d가$/.test(b) && a.replace(/\d가$/, '') === b.replace(/\d가$/, ''); // 한쪽만 "2가"가 빠진 경우
+};
+const lotKey = (mt, bun, ji) => `${mt ? '산' : ''}${Number(bun)}-${Number(ji || 0)}`;
+
+/* 위치 문자열 → 구·동·지번. 예: "수영구 남천동 148-4번지 일원", "남구 대연동 1619-1, 1620번지" */
+function parseBizLocation(loc) {
+  const s = noCity(loc);
+  const gm = s.match(BUSAN_GU);
+  const rest = gm ? s.slice(gm.index + gm[0].length) : s;
+  const places = [];
+  const re = /([가-힣]+(?:\d[\d.,·]*)?(?:동(?:\s?\d가)?|리|\d가))(?:(?![가-힣])|(?=일원|일대))\s*((?:[,·\s]*(?:산\s*)?\d+(?:\s*-\s*\d+)?(?![\d가-힣]*(?:동|층|호|차|단지|통|가))(?:번지)?)*)/g;
+  for (const m of rest.matchAll(re)) {
+    const lots = [...m[2].matchAll(/(산\s*)?(\d+)(?:\s*-\s*(\d+))?/g)].map(l => lotKey(l[1], l[2], l[3]));
+    places.push({ dong: dongKey(m[1]), lots });
+  }
+  return { gu: gm ? gm[0] : '', places };
+}
+
+function bizPhase(step) {
+  const s = String(step || '');
+  if (/해제|취소|중단/.test(s)) return 'cancelled';
+  if (/이전고시|준공|조합해산|청산/.test(s)) return 'done';
+  return s ? 'active' : 'unknown';
+}
+
+const bizCore = s => s.replace(/(소규모)?(재건축|재개발)|가로주택정비|(정비)?사업|아파트|구역/g, '');
+
+/* 근거가 강한 순서: lot(동+지번) > name(건물명) > dong(같은 동) > area(구역명에 동 이름) */
+function matchBiz(it, me) {
+  const loc = parseBizLocation(it.location);
+  if (loc.gu && me.gu && loc.gu !== me.gu) return '';
+  const here = loc.places.filter(p => sameDong(p.dong, me.dong));
+  if (here.some(p => p.lots.includes(me.lot))) return 'lot';
+  if (loc.places.length && !here.length) return ''; // 위치가 다른 동으로 적힌 사업
+  const area = String(it.areaName || '').replace(/\s/g, '');
+  const stem = me.dong.replace(/(동(\d가)?|리)$/, '');
+  const areaHasDong = !!stem && (area.startsWith(me.dong) || (stem.length >= 2 ? area.startsWith(stem) : new RegExp(`^${stem}\\d`).test(area)));
+  const near = here.length > 0 || areaHasDong;
+  if (me.bd.length >= (near ? 2 : 3)) {
+    if (area.includes(me.bd)) return 'name';
+    // 건물명이 더 긴 경우: "삼익비치타운" ↔ "남천2-3(삼익비치) 재건축"
+    if (area.split(/[()]/).map(bizCore).some(t => t.length >= 3 && !/\d/.test(t) && t !== me.dong && me.bd.includes(t))) return 'name';
+  }
+  return here.length ? 'dong' : areaHasDong ? 'area' : '';
+}
+
+const MATCH_RANK = { lot: 0, name: 1, dong: 2, area: 3 };
+const PHASE_RANK = { active: 0, unknown: 1, done: 2, cancelled: 3 };
+
+async function fetchBusanBiz(sp, ctx) {
+  if (!String(sp.get('admCd') || '').startsWith('26')) return { status: 'na', items: [] };
+  const jibun = noCity(sp.get('jibunAddr'));
+  const dm = jibun.match(/([가-힣]+(?:동\d가|동|\d가|리))\s+(?:산\s*)?\d/);
+  const me = {
+    gu: (jibun.match(BUSAN_GU) || [''])[0],
+    dong: dongKey(dm && dm[1]),
+    lot: lotKey(sp.get('platGbCd') === '1', sp.get('bun') || 0, sp.get('ji') || 0),
+    bd: String(sp.get('bdNm') || '').replace(/\s/g, '').replace(/(아파트|맨션|맨숀|빌라|연립|주택)$/, ''),
+  };
+  if (!me.dong) return { status: 'fail', reason: '지번주소에서 동 이름을 찾지 못했습니다', items: [] };
+  const list = await busanList(ctx);
+  const items = [];
+  for (const it of list) {
+    const match = matchBiz(it, me);
+    if (!match) continue;
+    const id = /^BARA_\d+$/.test(it.aCode || '') ? it.aCode : '';
+    // 조합 전화번호는 돌려주지 않는다
+    items.push({
+      name: String(it.areaName || ''), step: String(it.step || ''), phase: bizPhase(it.step),
+      location: String(it.location || ''), match,
+      url: id ? `https://dynamice.busan.go.kr/home/${id}/main.do` : '',
+    });
+  }
+  items.sort((a, b) => MATCH_RANK[a.match] - MATCH_RANK[b.match] || PHASE_RANK[a.phase] - PHASE_RANK[b.phase] || a.name.localeCompare(b.name, 'ko'));
+  return { status: 'ok', listed: list.length, items };
+}
+
+async function landUseInfo(sp, ctx) {
+  const pnu = makePnu(sp);
+  if (!/^\d{19}$/.test(pnu)) throw new Error('필지번호(PNU)를 만들 수 없습니다');
+  // 한쪽이 실패해도 다른 쪽 결과는 보여 준다. "없음"과 "조회 실패"를 섞지 않는다.
+  const [landUse, biz] = await Promise.all([
+    fetchLandUse(pnu, ctx),
+    fetchBusanBiz(sp, ctx).catch(e => ({ status: 'fail', reason: e.message, items: [] })),
+  ]);
+  return { pnu, landUse, biz };
 }
 
 /* ───── 3. 건축HUB 건축물대장 ───── */
