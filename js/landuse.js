@@ -61,6 +61,7 @@ function luBizTable(items) {
 function luRender(r) {
   var v = luVerdict(r), lu = r.landUse || {}, bz = r.biz || {}, all = lu.all || [], items = bz.items || [], h = [];
   setPill('stLanduse', v.pill, v.tag);
+  S.luTitle = v.title; // Step 5 재건축 질문의 참고 표시
   h.push('<b>' + luEsc(v.title) + '</b><br>' + luEsc(v.text));
 
   var related = all.filter(function(x) { return x.kind === 'related'; });
@@ -91,6 +92,7 @@ function startLanduse(a, force) {
   if (!force && S.landuseKey === key) return;
   S.landuseKey = key; S.landuseAddr = a;
   var seq = ++S.landuseSeq;
+  S.luTitle = '';
   $('landuseMsg').innerHTML = '';
   setPill('stLanduse', 'loading', '⏳ 정비구역 조회 중...');
   return api('/api/landuse?' + qs({ admCd: a.admCd, platGbCd: a.platGbCd, bun: a.bun, ji: a.ji, jibunAddr: a.jibunAddr, bdNm: a.bdNm }))

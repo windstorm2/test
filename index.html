@@ -184,21 +184,42 @@
     <table class="p-table ch-table ch-fig" style="margin-top:12px;"><thead><tr><th>주택연금 이해하기</th></tr></thead><tbody><tr><td><img src="img/pension-concept.svg" alt="주택연금 개념: 살거나 팔거나 → 주택연금 → 거주와 생활비 → 몇 년 후 집 전체 사용"></td></tr></tbody></table>
   </div>
 
-  <!-- 5. 담보방식 추천 (v6.1) -->
+  <!-- 5. 담보방식 추천 (요건정의서 v1.5) -->
   <div class="c-sec" id="colSec">
     <h2>
       <span>Step 5. 담보방식 추천</span>
     </h2>
     <div class="banner info" id="colBase"></div>
+    <div class="col-qhead">① 가족 — 가족관계증명서(상세)를 보며 확인합니다. 먼저 사망한 자녀의 자녀도 "자녀"에 넣습니다.</div>
     <div class="col-grid">
-      <div><label for="col_owner">주택 소유 구분</label><select id="col_owner"><option value="단독">신청인 단독소유</option><option value="공동">부부 공동소유</option></select></div>
-      <div><label for="col_appChild">신청인에게 자녀가 있습니까?</label><select id="col_appChild"><option value="">-- 선택 --</option><option value="Y">있음</option><option value="N">없음</option></select></div>
-      <div id="col_spChildWrap"><label for="col_spChild">배우자에게 자녀가 있습니까?</label><select id="col_spChild"><option value="">-- 선택 --</option><option value="Y">있음</option><option value="N">없음</option></select></div>
-      <div id="col_relWrap"><label for="col_rel">두 분의 자녀 관계</label><select id="col_rel"><option value="">-- 선택 --</option><option value="1">모두 두 분의 공동자녀</option><option value="2">신청인에게만 공동자녀가 아닌 자녀가 있음</option><option value="3">배우자에게만 공동자녀가 아닌 자녀가 있음</option><option value="4">두 분 모두 공동자녀가 아닌 자녀가 있음</option></select></div>
-      <div><label for="col_leases">보증금 있는 임대차 건수</label><input type="number" id="col_leases" min="0" step="1" value="0"></div>
-      <div><label for="col_trustNA">신탁을 쓸 수 없는 주택입니까?</label><select id="col_trustNA"><option value="N">아니오</option><option value="Y">예 (복합용도주택, 농지법 등 신탁 제한, 등기와 실질 불일치)</option></select></div>
+      <div><label for="col_q1">법률상 배우자가 있습니까?</label><select id="col_q1"><option value="">-- 선택 --</option><option value="Y">있음</option><option value="N">없음</option></select><small id="col_q1Hint" class="col-hint">배우자 입력값으로 미리 채웠습니다. 법률혼인지 확인하세요.</small></div>
+      <div><label for="col_q2">신청인(가입자)에게 자녀가 있습니까?</label><select id="col_q2"><option value="">-- 선택 --</option><option value="Y">있음</option><option value="N">없음</option><option value="UNKNOWN">모름(서류 미확인)</option></select></div>
+      <div id="col_q3Wrap"><label for="col_q3">배우자에게 자녀가 있습니까?</label><select id="col_q3"><option value="">-- 선택 --</option><option value="Y">있음</option><option value="N">없음</option><option value="UNKNOWN">모름(서류 미확인)</option></select></div>
+      <div id="col_q4Wrap"><label for="col_q4">부부 중 한쪽에게만 있는 자녀가 있습니까?</label><select id="col_q4"><option value="">-- 선택 --</option><option value="Y">있음</option><option value="N">없음</option><option value="UNKNOWN">모름(서류 미확인)</option></select></div>
+      <div id="col_q5Wrap"><label for="col_q5">자녀 중 국적상실·외국국적·행방불명(거주불명)인 사람이 있습니까?</label><select id="col_q5"><option value="">-- 선택 --</option><option value="Y">있음</option><option value="N">없음</option><option value="UNKNOWN">모름(서류 미확인)</option></select></div>
     </div>
-    <div id="colSurvey"></div>
+    <div class="col-qhead">② 주택·제도</div>
+    <div class="col-grid">
+      <div><label for="col_owner">주택 소유 구분(등기부)</label><select id="col_owner"><option value="단독">신청인 단독소유</option><option value="공동">부부 공동소유</option></select></div>
+      <div><label for="col_ownerOther">부부 외의 사람(자녀 등)과 공동소유입니까?</label><select id="col_ownerOther"><option value="N">아니오</option><option value="Y">예 (판정 범위 밖, 참고용)</option></select></div>
+      <div><label for="col_leases">보증금 있는 임대차 건수</label><input type="number" id="col_leases" min="0" step="1" value="0"></div>
+      <div id="col_keepWrap"><label for="col_keepLease">지금의 보증금 임대를 유지하시겠습니까?</label><select id="col_keepLease"><option value="">-- 선택 --</option><option value="Y">유지한다</option><option value="N">보증금을 돌려주거나 월세로 바꾼다</option></select></div>
+      <div><label for="col_trustNA">신탁을 쓸 수 없는 주택입니까?</label><select id="col_trustNA"><option value="N">아니오</option><option value="Y">예 (복합용도주택, 농지법 등 신탁 제한, 등기와 실질 불일치)</option></select></div>
+      <div><label for="col_reconDeadline">정비사업의 저당권 전환 기한이 지난 단계입니까?</label><select id="col_reconDeadline"><option value="N">아니오</option><option value="Y">예 (신탁 불가 처리, 소관부서 확인 필요)</option></select></div>
+      <div><label for="col_recon">재건축·재개발 절차(상담원 확인)</label><select id="col_recon"><option value="">사용승인일로 자동 판정</option><option value="PLANNED">절차 진행 확인 (정비구역·추진위 등)</option><option value="AGED">절차 없음, 30년 이상</option><option value="LOW">절차 없음, 30년 미만</option></select><small id="col_luRef" class="col-hint"></small></div>
+    </div>
+    <div class="col-qhead">③ 고객 선호 — 명의를 묻기 전에 아래 설명을 먼저 읽어 드립니다.</div>
+    <div class="col-n9" id="col_n9"></div>
+    <div class="col-grid">
+      <div><label for="col_own">그래도 명의를 본인으로 두는 것이 중요하십니까?</label><select id="col_own"><option value="">-- 선택 --</option><option value="IMPORTANT">중요하다</option><option value="NOT_IMPORTANT">중요하지 않다</option></select></div>
+      <div><label for="col_rent">앞으로 집을 임대할 계획이 있으십니까?</label><select id="col_rent"><option value="">-- 선택 --</option><option value="DEPOSIT">전세·보증금 있는 월세 계획</option><option value="MONTHLY">보증금 없는 월세만 계획</option><option value="NONE">계획 없음</option></select></div>
+    </div>
+    <div class="col-qhead">④ 저당권 설정비용</div>
+    <div class="col-cost" id="col_costInfo"></div>
+    <div class="col-grid">
+      <div id="col_costSelfWrap"><label for="col_costSelf">고객이 느끼는 비용 부담(산출 못할 때)</label><select id="col_costSelf"><option value="">-- 선택 --</option><option value="낮음">낮음</option><option value="보통">보통</option><option value="높음">높음</option></select></div>
+      <div id="col_costAdjWrap"><label for="col_costAdj">상담원 상향 조정(비용 부담이 더 큰 경우)</label><select id="col_costAdj"><option value="">조정 안 함</option><option value="보통">보통으로</option><option value="높음">높음으로</option></select></div>
+    </div>
     <div class="col-result" id="colResult"></div>
     <div class="col-pick">
       <b>최종 선택</b>
@@ -207,7 +228,28 @@
       <button type="button" class="c-btn pick" data-col-pick="신탁(개별)">신탁방식(개별)</button>
       <button type="button" class="c-btn sub" id="colReload">앞 단계 값 다시 불러오기</button>
     </div>
+    <div id="colWhy" class="col-why"></div>
+    <div id="colFlow" class="col-flow" style="display:none">
+      <div id="col_ovrWrap" class="col-grid">
+        <div><label for="col_ovr">권장과 다른 방식을 고른 사유</label><select id="col_ovr"><option value="">-- 선택 --</option><option value="OVR_GENERATION">자녀가 주택연금을 이어받는 계획(세대이음)</option><option value="OVR_SPOUSE">배우자가 자녀 동의 없이 이어받기를 원함</option><option value="OVR_BENEFICIARY">잔여재산을 받을 사람을 지정하고 싶음</option><option value="OVR_OTHER">그 밖의 사유(직접 기재)</option></select></div>
+        <div id="col_ovrNoteWrap"><label for="col_ovrNote">사유 직접 기재</label><input type="text" id="col_ovrNote" autocomplete="off"></div>
+      </div>
+      <div id="col_again"></div>
+      <label class="col-check"><input type="checkbox" id="col_ckNotice"> 선택한 방식의 고지를 다시 설명했습니다.</label>
+      <div id="col_formWrap">
+        <div id="col_formText" class="col-note"></div>
+        <label class="col-check"><input type="checkbox" id="col_ckForm"> 고객이 위 확인 내용을 설명받았습니다.</label>
+      </div>
+      <div id="col_planWrap0"><label class="col-check"><input type="checkbox" id="col_ckPlan0"> <span id="col_planText0"></span></label></div>
+      <div id="col_planWrap1"><label class="col-check"><input type="checkbox" id="col_ckPlan1"> <span id="col_planText1"></span></label></div>
+      <div id="col_planWrap2"><label class="col-check"><input type="checkbox" id="col_ckPlan2"> <span id="col_planText2"></span></label></div>
+      <div id="col_planWrap3"><label class="col-check"><input type="checkbox" id="col_ckPlan3"> <span id="col_planText3"></span></label></div>
+    </div>
     <div id="colPickMsg" style="margin-top:8px;"></div>
+    <div class="col-pick">
+      <button type="button" class="c-btn sub" id="colPrintCustomer" style="margin-left:0">고객용 안내·확인서 인쇄</button>
+      <button type="button" class="c-btn sub" id="colPrintStaff" style="margin-left:0">상담 기록 인쇄(직원용)</button>
+    </div>
   </div>
 
 </div><!-- /.consult-wrap -->
@@ -572,6 +614,7 @@
   </div><!-- /.page -->
 </div><!-- /.page-wrap -->
 
+<div id="colPrintArea"></div>
 <div id="toast"></div>
 
 <script src="js/common.js"></script>
@@ -583,6 +626,7 @@
 <script src="js/pension.js"></script>
 <script src="js/chart.js"></script>
 <script src="js/application.js"></script>
+<script src="js/collateral-v15.js"></script>
 <script src="js/collateral-text.js"></script>
 <script src="js/collateral.js"></script>
 <script src="js/main.js"></script>
