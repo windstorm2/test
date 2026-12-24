@@ -1,6 +1,6 @@
 # 폴더 구조
 
-최종 수정: 2026-12-23
+최종 수정: 2026-12-24
 
 ## 현재 구조
 
@@ -20,6 +20,8 @@ test/
 │  ├─ pension.js        Step 4 예상연금
 │  ├─ chart.js          보증잔액 구성·주택가격 예상경로 그래프(입력한 이자율·상승률로 그림, 95세까지 표시)
 │  ├─ application.js    Step 6 신청서, 맞춤형 필요서류
+│  ├─ collateral-v15.js 담보방식 판정 엔진 v1.5 (화면 연결 전)
+│  ├─ collateral-text.js 담보방식 v1.5 고지·유의사항·확인서 문구
 │  ├─ collateral.js     Step 5 담보방식 추천 (v6.1)
 │  └─ main.js           화면 이벤트 연결과 시작 코드
 ├─ docs/                프로젝트 문서
@@ -51,6 +53,8 @@ Git은 빈 폴더를 저장하지 못하므로 `forms/`에는 안내용 `README.
 | `js/pension.js` | 4. 예상연금 조회 | `renderPension`, `applyPensionToApplication`, `updateLumpGuideBadge` |
 | `js/application.js` | 5. 신청서 주소 동기화, 맞춤형 필요서류 생성 | `syncAddr`, `isPreferentialNow`, `updateDocList`, `copyDocListText`, `autoFitPage`, `resetAll` |
 | `js/main.js` | 화면 이벤트 연결과 시작 코드 | 함수 선언 없음. 최상위 실행문 28개 |
+| `js/collateral-v15.js` | 담보방식 판정 엔진(요건정의서 v1.5). 아직 `index.html`에서 불러오지 않음 | `colEvalV15`, `colCost15`, `COL15_CFG` |
+| `js/collateral-text.js` | 판정 결과의 ID를 화면 문구로 바꿈. 화면에서는 아직 호출하지 않음 | `colRender15`, `colConfirm15`, `col15Fmt`, `col15TextCtx`, `COL15_NOTICE`, `COL15_COUNSELOR`, `COL15_WARN`, `COL15_CONFIRM` |
 
 ## 분할 방식
 
@@ -91,6 +95,6 @@ Git은 빈 폴더를 저장하지 못하므로 `forms/`에는 안내용 `README.
 ## v6.1 추가 (2026-11-23)
 
 - `js/collateral.js` : Step 5 담보방식 추천. `colEval(inp)`(계산만, 화면을 건드리지 않음), `colInputs()`, `colRender(r)`, `colRefresh()`, `colInit()`, 상수 `COL_Q`(선호 문항), `COL_LIFE`(기대여명 표)
-- script 순서: common → api → customer → building → landuse → price → pension → chart → application → collateral → main
+- script 순서: common → api → customer → building → landuse → price → pension → chart → application → collateral-text → collateral → main
 - `js/main.js` 끝에서 `colInit()`을, `js/application.js`의 `updateDocList()` 첫머리에서 `colRefresh()`를 부릅니다
 - `S.userBase` : 상담자가 가격 기준을 직접 골랐는지 표시. `js/main.js`에서 켜고 `js/building.js`의 `resetUnit()`에서 끕니다
