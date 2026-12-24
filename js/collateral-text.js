@@ -2,17 +2,17 @@
  * - 순수 함수. DOM·저장소·네트워크·현재 시각을 쓰지 않는다. 고객 입력값을 저장·전송하지 않는다.
  * - 엔진(js/collateral-v15.js)이 돌려준 결과(res)를 받아 화면에 보일 문구를 만든다. 엔진은 ID만 정한다.
  * - 빌드 도구·import/export 금지. 전역 var·함수 선언(col15·COL15 접두)이라 script 태그로 불러온다.
- * - 4단계 전에는 index.html에서 불러오지 않는다(화면 동작에 영향 없음).
+ * - index.html에서 collateral.js 앞에 불러온다. 4단계 전에는 화면에서 호출하지 않는다(화면 동작에 영향 없음).
  *
  * 문구 서식
  *   {앞 / 뒤}            q1=N이면 앞, q1=Y이면 뒤
  *   [[조건: 문장]]        조건이 참일 때만 문장을 넣는다. [[조건: 문장 || 다른 문장]] 은 거짓일 때 뒤 문장
  *   [[!조건: 문장]]       조건이 거짓일 때만
  *   {$이름}               값 치환(COL15_VARS_NAMES)
- * 조건 이름: q1Y q1N joint(q1=Y이고 부부 공동소유) hasM(저당권 허용) hasT(신탁 허용) gradeA costKnown relief(감면 적용 중)
+ * 조건 이름: q1Y q1N joint(q1=Y이고 부부 공동소유) hasM(저당권 허용) hasT(신탁 허용) gradeA costKnown relief(감면 적용 중) reconKnown(재건축 값이 정해짐)
  * 내부 출처 번호(①~⑳)는 문구에 넣지 않으며, 만들어진 문구에서도 한 번 더 지운다.
  */
-var COL15_CTX_NAMES = ['q1Y', 'q1N', 'joint', 'hasM', 'hasT', 'gradeA', 'costKnown', 'relief'];
+var COL15_CTX_NAMES = ['q1Y', 'q1N', 'joint', 'hasM', 'hasT', 'gradeA', 'costKnown', 'relief', 'reconKnown'];
 var COL15_VARS_NAMES = ['cost', 'costNoRelief', 'reliefEnd', 'agedYears', 'reason'];
 
 /* 요건정의서가 가려져 있거나 원문 확인이 필요한 문구. 화면에서 "확인 전" 표시를 붙일지 4단계에서 정한다. */
@@ -79,7 +79,7 @@ var COL15_WARN = {
   PROVISIONAL_UNKNOWN: '서류를 확인하지 못한 질문이 있어 잠정 결과입니다. 서류를 확인한 뒤 다시 판정하고, 잠정 결과로는 약정하지 않습니다.',
   INACTIVE_INPUT_IGNORED: '해당하지 않는 질문에 값이 들어와 판정에서 제외했습니다.',
   RECON_AUTO_UPGRADED: '상담원은 재건축 가능성을 낮음으로 입력했지만 사용승인 후 {$agedYears}년이 지나 {$agedYears}년 경과로 올려 판정했습니다.',
-  RECON_AUTO_UNAVAILABLE: '사용승인일이 없어 상담원 입력값으로 판정했습니다. 건축물대장을 확인하세요.',
+  RECON_AUTO_UNAVAILABLE: '[[reconKnown: 사용승인일이 없어 상담원 입력값으로 판정했습니다. || 사용승인일이 없어 재건축 여부를 정할 수 없습니다.]] 건축물대장을 확인하세요.',
   OWNERSHIP_MISSING: '소유형태가 입력되지 않았습니다. 등기부로 확인하세요.',
   OWNERSHIP_OUT_OF_SCOPE: '부부 외 공동소유는 이 판정의 범위 밖입니다. 참고용 결과입니다.',
   PREF_CONFLICT_RENT_RECON: '보증금 임대 계획과 재건축 진행예정이 함께 있습니다. 두 계획은 한 방식에서 함께 할 수 없습니다. 상담원 유의사항 G4를 확인하세요.',
@@ -111,7 +111,7 @@ var COL15_CONFIRM_PLAN = {
   MORTGAGE_ONLY_RENT: '저당권방식에서는 보증금 있는 임대를 할 수 없고, 하면 연금이 정지됨을 설명받았습니다.',
   PREF_CONFLICT_RENT_RECON: '보증금 임대(신탁에서만 가능)와 정비사업 참여(저당권에서만 가능)를 한 방식에서 함께 할 수 없음을 설명받았습니다.',
   TRUST_ONLY_RECON: '재건축이 진행되면 정해진 기한 전에 저당권 이용이 불가능한 사유를 해소해야 사업에 참여할 수 있음을 설명받았습니다.',
-  A_RECON_CONFLICT: '재건축이 진행되면 정해진 기한까지 방식을 바꾸거나 담보주택을 바꿔야 연금을 이어받을 수 있음을 설명받았습니다.'
+  A_RECON_CONFLICT: '재건축이 진행되면 정해진 기한까지 방식을 바꾸거나 담보주택을 바꿔야 연금을 계속 받을 수 있음을 설명받았습니다.'
 };
 
 var COL15_REASON_TEXT = {
@@ -158,7 +158,8 @@ function col15TextCtx(res) {
     hasM: al.indexOf('저당권') >= 0, hasT: al.indexOf('신탁') >= 0,
     gradeA: !!(res && res.grade === 'A'),
     costKnown: !!(res && res.cost_amount !== null && res.cost_amount !== undefined),
-    relief: !!(cd && cd.relief_applied)
+    relief: !!(cd && cd.relief_applied),
+    reconKnown: !!(res && res.recon)
   };
   var years = (typeof COL15_CFG === 'object' && COL15_CFG && COL15_CFG.reconAgedYears) ? COL15_CFG.reconAgedYears : 30;
   var codes = (res && res.reason_codes) || [], rs = [];
