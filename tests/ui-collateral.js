@@ -1,0 +1,152 @@
+// Step 5 담보방식 화면 시험(jsdom). 요건정의서 v1.5 8절의 선택·차단·확인과 신청서 반영을 본다. 실패하면 종료코드 1. 실행: node ui-collateral.js
+const { JSDOM, VirtualConsole } = require('jsdom');
+const path = require('path');
+const errs = [], vc = new VirtualConsole();
+vc.on('jsdomError', e => errs.push(e.detail && e.detail.message || e.message));
+vc.on('error', e => errs.push(String(e)));
+let pass = 0, fail = 0;
+const ok = (name, cond, extra) => { if (cond) pass++; else { fail++; console.log('FAIL', name, extra === undefined ? '' : extra); } };
+const eq = (name, a, b) => ok(name, JSON.stringify(a) === JSON.stringify(b), JSON.stringify(a) + ' != ' + JSON.stringify(b));
+
+async function open() {
+  const stored = [];
+  const dom = await JSDOM.fromFile(path.join(__dirname, '..', 'index.html'), {
+    runScripts: 'dangerously', resources: 'usable', pretendToBeVisual: true, virtualConsole: vc,
+    beforeParse(w) {
+      Object.defineProperty(w, 'localStorage', { value: { getItem() { return null; }, setItem(k, v) { stored.push(k + '=' + v); }, removeItem() {} } });
+      w.calls = [];
+      w.fetch = u => { w.calls.push(String(u)); return Promise.reject(new Error('offline')); };
+    }
+  });
+  const w = dom.window, d = w.document;
+  await new Promise(r => setTimeout(r, 1500));
+  w.printed = 0; w.print = () => { w.printed++; };
+  const $ = id => d.getElementById(id);
+  const fire = (el, t) => el.dispatchEvent(new w.Event(t, { bubbles: true }));
+  const set = (id, v) => { const e = $(id); e.value = v; fire(e, 'input'); fire(e, 'change'); };
+  const check = (id, on = true) => { const e = $(id); e.checked = on; fire(e, 'input'); fire(e, 'change'); };
+  const btn = v => d.querySelector('[data-col-pick="' + v + '"]');
+  const pick = v => btn(v).click();
+  const off = () => ['근저당권', '신탁(포괄)', '신탁(개별)'].map(v => btn(v).disabled);
+  const shown = id => { for (let e = $(id); e; e = e.parentElement) if (e.style && e.style.display === 'none') return false; return true; };
+  const result = () => $('colResult').textContent.replace(/\s+/g, ' ');
+  const applied = () => $('collateral_type').value;
+  const msg = () => $('colPickMsg').textContent;
+  return { w, d, $, set, check, pick, off, shown, result, applied, msg, stored };
+}
+/* 가족 구성 입력. kind: A(무자녀 부부) B(한쪽 자녀) C(공동자녀) */
+function family(p, kind) {
+  p.set('ownerBirth', '540101'); p.set('spouseBirth', '580101'); p.set('house_type', '아파트'); p.set('housePrc', '300000000');
+  if (kind === 'A') { p.set('col_q2', 'N'); p.set('col_q3', 'N'); }
+  else { p.set('col_q2', 'Y'); p.set('col_q3', 'Y'); p.set('col_q4', kind === 'B' ? 'Y' : 'N'); p.set('col_q5', 'N'); }
+}
+function prefs(p, own = 'NOT_IMPORTANT', rent = 'NONE') { p.set('col_own', own); p.set('col_rent', rent); p.set('col_recon', 'LOW'); }
+function pension(p, setAmount, price = 300000000) {
+  p.w.S.pensionRes = { housePrc: price, rows: [], guarantee: { setAmount } };
+  p.w.updateDocList();
+}
+
+(async () => {
+  let p = await open();
+  eq('초기: 버튼 모두 잠김', p.off(), [true, true, true]);
+  p.set('collateral_type', '근저당권');
+  eq('판정 전에는 신청서 목록에서도 못 고름', p.applied(), '');
+
+  family(p, 'C');
+  ok('배우자 입력 → q1 미리 채움', p.$('col_q1').value === 'Y' && p.shown('col_q1Hint'));
+  ok('B·C는 선호를 물음', /입력 필요/.test(p.result()), p.result().slice(0, 80));
+  prefs(p); p.set('col_costSelf', '낮음');
+  ok('C 결과', p.result().includes('저당권 권장 / 신탁 선택 가능'), p.result().slice(0, 80));
+  eq('C: 모두 선택 가능', p.off(), [false, false, false]);
+
+  p.pick('근저당권');
+  eq('재확인 체크 전에는 반영 안 함', p.applied(), '');
+  p.check('col_ckNotice');
+  eq('반영', p.applied(), '근저당권');
+  ok('필요서류 갱신(저당권: 납세증명서 없음)', !p.$('doc-list-table').textContent.includes('지방세 납세증명서'));
+  p.set('col_rent', 'MONTHLY');
+  eq('입력이 바뀌면 선택 초기화', [p.applied(), p.$('col_ckNotice').checked], ['', false]);
+  ok('초기화 안내', p.msg().includes('다시 선택'), p.msg());
+
+  p.pick('신탁(개별)'); p.check('col_ckNotice');
+  eq('권장과 다르면 사유 필요', p.applied(), '');
+  ok('전환 사유 칸', p.shown('col_ovrWrap') && p.msg().includes('전환 사유'), p.msg());
+  eq('방향에 맞는 사유만', [...p.$('col_ovr').options].filter(o => o.value && !o.disabled).map(o => o.value), ['OVR_SPOUSE', 'OVR_BENEFICIARY', 'OVR_OTHER']);
+  p.set('col_ovr', 'OVR_OTHER');
+  eq('기타는 기재 필요', p.applied(), '');
+  p.set('col_ovrNote', '고객 요청');
+  eq('기재하면 반영', p.applied(), '신탁(개별)');
+  ok('신탁: 납세증명서 포함', p.$('doc-list-table').textContent.includes('지방세 납세증명서'));
+
+  // 비용: Step 4 설정금액
+  pension(p, 1000000000);
+  ok('설정금액 → 높음 → 신탁 권장', p.result().includes('신탁 권장') && p.$('col_costInfo').textContent.includes('1,200,000') === (p.w.colToday() <= '2027-12-31'), p.$('col_costInfo').textContent);
+  eq('비용이 바뀌어 초기화', p.applied(), '');
+  p.set('housePrc', '310000000');
+  ok('주택가격이 바뀌면 옛 설정금액을 쓰지 않음', p.shown('col_costSelfWrap') && !p.shown('col_costAdjWrap'));
+
+  // B: 확인서
+  p = await open(); family(p, 'B'); prefs(p); p.set('col_costSelf', '낮음');
+  ok('B 선택 가능', p.result().includes('신탁 우선 안내 / 저당권 선택 가능'), p.result().slice(0, 80));
+  p.pick('근저당권'); p.check('col_ckNotice');
+  ok('확인서 필요', p.shown('col_formWrap') && p.applied() === '' && p.$('col_formText').textContent.includes('이 내용을 설명받았습니다'));
+  p.check('col_ckForm');
+  eq('확인 후 반영', p.applied(), '근저당권');
+  p.pick('신탁(포괄)');
+  eq('방식을 바꾸면 체크 초기화', [p.applied(), p.$('col_ckNotice').checked, p.$('col_ckForm').checked], ['', false, false]);
+  p.check('col_ckNotice');
+  eq('신탁은 확인서 없이 반영', [p.applied(), p.shown('col_formWrap')], ['신탁(포괄)', false]);
+
+  // A: 차단 (버튼·신청서 목록)
+  p = await open(); family(p, 'A');
+  ok('사용승인일이 없으면 A등급도 재건축 확인 필요', p.result().includes('재건축 진행 여부') && p.off().every(Boolean), p.result());
+  p.set('col_recon', 'LOW');
+  ok('A 결과', p.result().includes('신탁방식으로만 가입') && p.result().includes('저당권 차단 근거 확인 전'));
+  eq('A: 저당권 잠김', p.off(), [true, false, false]);
+  p.set('collateral_type', '근저당권');
+  eq('A: 신청서 목록에서 저당권 차단', p.applied(), '');
+  ok('차단 안내', p.msg().includes('선택할 수 없어'), p.msg());
+  p.set('collateral_type', '신탁(포괄)');
+  p.check('col_ckNotice');
+  eq('A: 목록에서 신탁 선택', p.applied(), '신탁(포괄)');
+
+  // 잠정
+  p = await open(); family(p, 'C'); p.set('col_q4', 'UNKNOWN'); prefs(p); p.set('col_costSelf', '낮음');
+  p.pick('신탁(포괄)'); p.check('col_ckNotice');
+  ok('잠정은 반영 안 함', p.applied() === '' && p.result().includes('잠정'), p.msg());
+
+  // 신탁 불가 + 보증금 임대 (D6 (나): 확인서 없이 계획 확인)
+  p = await open(); family(p, 'C'); p.set('col_trustNA', 'Y'); p.set('col_leases', '1');
+  ok('임대 유지 여부를 먼저 물음', p.shown('col_keepWrap') && p.result().includes('유지하시겠습니까') && p.off().every(Boolean));
+  p.set('col_keepLease', 'Y');
+  ok('둘 다 불가 → 수기 심사', p.result().includes('수기 심사') && p.off().every(Boolean), p.result());
+  p.set('col_keepLease', 'N');
+  eq('유지 안 함 → 강제 입력한 임대 계획을 지움', p.$('col_rent').value, '');
+  p.set('col_rent', 'DEPOSIT'); p.set('col_recon', 'LOW');
+  p.pick('근저당권'); p.check('col_ckNotice');
+  ok('C 저당권만: 계획 확인 줄', p.shown('col_planWrap0') && !p.shown('col_formWrap') && p.applied() === '', p.msg());
+  p.check('col_ckPlan0');
+  eq('계획 확인 후 반영', p.applied(), '근저당권');
+
+  // 보증금 유지 → 신탁만
+  p = await open(); family(p, 'C'); p.set('col_leases', '1'); p.set('col_keepLease', 'Y'); p.set('col_recon', 'LOW');
+  ok('저당권 불가 → 신탁만', p.result().includes('신탁방식만 가능') && p.off()[0] && p.$('col_rent').disabled);
+
+  // 인쇄
+  p = await open(); family(p, 'B'); prefs(p); p.set('col_costSelf', '낮음'); p.pick('근저당권'); p.check('col_ckNotice'); p.check('col_ckForm');
+  p.$('colPrintCustomer').click();
+  let t = p.$('colPrintArea').textContent;
+  ok('고객용 인쇄', p.w.printed === 1 && p.d.body.classList.contains('col-printing') && t.includes('☑') && t.includes('(서명)'));
+  ok('고객용에는 상담원 유의사항·내부 코드가 없음', !/상담원|G1|G2|입력값|케이스/.test(t));
+  p.w.dispatchEvent(new p.w.Event('afterprint'));
+  eq('인쇄 뒤 정리', [p.d.body.classList.contains('col-printing'), p.$('colPrintArea').innerHTML], [false, '']);
+  p.$('colPrintStaff').click(); t = p.$('colPrintArea').textContent;
+  ok('직원용 인쇄', t.includes('판정 기록') && t.includes('상담원 유의사항') && t.includes('입력값'));
+  p.w.dispatchEvent(new p.w.Event('afterprint'));
+
+  ok('저장·전송 없음', !p.stored.some(s => /col|q[1-5]|collateral/i.test(s)) && !p.w.calls.some(u => /col|collat/i.test(u)), JSON.stringify([p.stored, p.w.calls]));
+  const real = errs.filter(e => !/fonts\.googleapis/.test(e));
+  ok('스크립트 오류 없음', real.length === 0, JSON.stringify(real.slice(0, 5)));
+  console.log('통과 ' + pass + ' 실패 ' + fail);
+  process.exit(fail ? 1 : 0);
+})().catch(e => { console.error('실패', e); process.exit(1); });

@@ -53,11 +53,22 @@ function colApprovalDate(raw, asOf) {
 }
 
 /* 화면 값 → 엔진 입력. 선택·전환 값은 넣지 않는다. */
+/* 화면이 대신 채우는 값(배우자 있음, 보증금 임대 계획)은 판정 전에 맞춘다. */
+function colSync() {
+  if (!S.col.q1Touched) $('col_q1').value = colHasSpouseInfo() ? 'Y' : '';
+  var rent = $('col_rent');
+  var forced = Math.floor(Number(colVal('col_leases')) || 0) >= 1 && colVal('col_keepLease') === 'Y';
+  if (forced) { rent.value = 'DEPOSIT'; S.col.forcedRent = true; }
+  else if (S.col.forcedRent) { rent.value = ''; S.col.forcedRent = false; }
+  rent.disabled = forced;
+}
+function colHasSpouseInfo() {
+  return colVal('spouseBirth').replace(/\D/g, '').length > 0 || colVal('sp_name').trim().length > 0 || colVal('sp_ssn').replace(/\D/g, '').length > 0;
+}
+
 function colInputs() {
   var asOf = colToday();
-  var hasSpouseInfo = colVal('spouseBirth').replace(/\D/g, '').length > 0 || colVal('sp_name').trim().length > 0 || colVal('sp_ssn').replace(/\D/g, '').length > 0;
-  var q1 = colVal('col_q1'), q1Auto = false;
-  if (!q1 && hasSpouseInfo) { q1 = 'Y'; q1Auto = true; }   // 배우자 입력이 있으면 미리 채운다. 없다고 '없음'으로 정하지는 않는다.
+  var q1 = colVal('col_q1');   // 배우자 입력이 있으면 colSync가 '있음'을 미리 채운다. 없다고 '없음'으로 정하지는 않는다.
   var q2 = colVal('col_q2');
   var q3 = q1 === 'Y' ? colVal('col_q3') : '';
   var q4 = (q1 === 'Y' && q2 === 'Y' && q3 === 'Y') ? colVal('col_q4') : '';
@@ -94,7 +105,7 @@ function colInputs() {
     pref: { own: colVal('col_own') || null, rent: keep === 'Y' ? 'DEPOSIT' : (colVal('col_rent') || null), recon: colVal('col_recon') || null },
     cost: cost,
     as_of: asOf,
-    _screen: { leases: leases, keepLease: keep, q1Auto: q1Auto, price: price }
+    _screen: { leases: leases, keepLease: keep, price: price }
   };
 }
 
@@ -149,6 +160,7 @@ function colRefresh() {
     var fromList = !!sel && sel.value !== S.col.written;   // 신청서의 목록에서 직접 고른 경우
     if (fromList) S.col.pick = sel.value;
 
+    colSync();
     var inp = colInputs();
     var sig = JSON.stringify(inp);
     if (S.col.sig !== null && sig !== S.col.sig) {
@@ -156,6 +168,7 @@ function colRefresh() {
       var keepPick = fromList ? S.col.pick : '';
       colClearPick();
       S.col.pick = keepPick;
+      S.col.blockedNote = '';
     }
     S.col.sig = sig;
     var method = COL_METHOD[S.col.pick] || '';
@@ -169,14 +182,15 @@ function colRefresh() {
         : 'Step 5 판정이 끝나야 담보제공방식을 고를 수 있습니다.';
       colClearPick();
       view = colJudge(inp);
-    }
+      S.col.blockedNote = blocked;
+    } else if (S.col.pick) S.col.blockedNote = '';
     view.todo = S.col.pick ? colTodo(view) : [];
     var applied = S.col.pick && !view.todo.length ? S.col.pick : '';
     if (sel) sel.value = applied;
     S.col.written = applied;
     S.col.view = view; S.col.last = view.res;
 
-    colDraw(view, blocked);
+    colDraw(view, S.col.blockedNote);   // 같은 값의 input·change가 이어져도 안내가 남는다
     if (fromList && blocked && typeof showToast === 'function') showToast(blocked);
     if (S.pensionRes && typeof updateGuarantee === 'function') updateGuarantee(S.pensionRes);
   } catch (e) {
@@ -252,15 +266,11 @@ function colWhyBlocked(view) {
 function colDraw(view, blocked) {
   var inp = view.inp, res = view.res, sc = inp._screen;
   // 질문 표시
-  if (sc.q1Auto) $('col_q1').value = 'Y';
-  colShow('col_q1Hint', sc.q1Auto);
+  colShow('col_q1Hint', !S.col.q1Touched && inp.q1 === 'Y');
   colShow('col_q3Wrap', inp.q1 === 'Y');
   colShow('col_q4Wrap', inp.q1 === 'Y' && inp.q2 === 'Y' && inp.q3 === 'Y');
   colShow('col_q5Wrap', inp.q2 === 'Y' || (inp.q1 === 'Y' && inp.q3 === 'Y'));
   colShow('col_keepWrap', sc.leases >= 1);
-  var rent = $('col_rent');
-  if (sc.keepLease === 'Y') { rent.value = 'DEPOSIT'; rent.disabled = true; S.col.forcedRent = true; }
-  else { rent.disabled = false; if (S.col.forcedRent) { rent.value = ''; S.col.forcedRent = false; } }
   var amount = inp.cost.input_mode === 'AMOUNT';
   colShow('col_costSelfWrap', !amount);
   colShow('col_costAdjWrap', amount);
@@ -370,11 +380,12 @@ function colPrintDone() {
 function colInit() {
   var sec = $('colSec');
   if (!sec) return;
-  S.col = { last: null, view: null, sig: null, pick: '', method: '', written: '', resetNote: false, forcedRent: false };
+  S.col = { last: null, view: null, sig: null, pick: '', method: '', written: '', resetNote: false, forcedRent: false, q1Touched: false, blockedNote: '' };
 
   var refresh = function() { if (typeof updateDocList === 'function') updateDocList(); else colRefresh(); };
   var onAny = function(e) {
     var t = e.target;
+    if (t && t.id === 'col_q1') S.col.q1Touched = t.value !== '';
     if (t && t.id === 'col_owner') {
       var rd = document.querySelector('input[name="ownership"][value="' + t.value + '"]');
       if (rd && !rd.checked) { rd.checked = true; rd.dispatchEvent(new Event('change', { bubbles: true })); }
@@ -386,6 +397,7 @@ function colInit() {
   sec.querySelectorAll('[data-col-pick]').forEach(function(b) {
     b.addEventListener('click', function() {
       S.col.resetNote = false;
+      S.col.blockedNote = '';
       S.col.pick = b.getAttribute('data-col-pick');
       refresh();
     });

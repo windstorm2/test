@@ -17,22 +17,19 @@ vc.on('error', e => errs.push('console.error: ' + e));
   const res = () => $('colResult').textContent.replace(/\s+/g, ' ').slice(0, 130);
   console.log('초기 화면:', res());
   const out = [];
+  set('col_recon', 'LOW'); set('col_costSelf', '낮음');
   // 사례 1: 배우자 없음 + 자녀 없음
-  set('ownerBirth', '19500101');
-  set('col_appChild', 'N'); out.push(['배우자X 자녀X', res()]);
+  set('ownerBirth', '500101'); set('col_q1', 'N'); set('col_q2', 'N'); out.push(['배우자X 자녀X', res()]);
   // 사례 2: 배우자 있음 + 신청인만 자녀
-  set('spouseBirth', '19550101');
-  set('col_appChild', 'Y'); set('col_spChild', 'N'); out.push(['부부, 신청인만 자녀', res()]);
-  // 사례 3: 둘 다 자녀 + 모두 공동
-  set('col_spChild', 'Y');
-  out.push(['부부 둘 다 자녀(관계 미선택)', res()]);
-  set('col_rel', '1'); out.push(['모두 공동자녀', res()]);
-  // 사례 4: 무자녀 부부
-  set('col_appChild', 'N'); set('col_spChild', 'N'); out.push(['무자녀 부부', res()]);
+  set('col_q1', 'Y'); set('spouseBirth', '550101'); set('col_q2', 'Y'); set('col_q3', 'N'); set('col_q5', 'N'); out.push(['부부, 신청인만 자녀', res()]);
+  // 사례 3: 공동자녀
+  set('col_q3', 'Y'); set('col_q4', 'N'); out.push(['공동자녀(선호 입력 전)', res()]);
+  set('col_own', 'NOT_IMPORTANT'); set('col_rent', 'NONE'); out.push(['공동자녀', res()]);
   // 신탁 불가
   set('col_trustNA', 'Y'); out.push(['신탁불가', res()]); set('col_trustNA', 'N');
   // 최종선택 버튼 → 신청서 collateral_type
   d.querySelector('[data-col-pick="근저당권"]').click();
+  set('col_recon', 'LOW'); $('col_ckNotice').checked = true; fire($('col_ckNotice'), 'change');
   out.push(['버튼 후 collateral_type=' + $('collateral_type').value, $('colPickMsg').textContent.slice(0, 80)]);
   out.forEach(o => console.log('-', o[0], '=>', o[1]));
   console.log('오류 수:', errs.length); errs.slice(0, 8).forEach(e => console.log(e));

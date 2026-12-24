@@ -12,5 +12,5 @@ w.eval('window.__r='+JSON.stringify(r));w.S.pensionRes=w.__r;w.renderPension(w._
 console.log('입력 전:',$('summary').textContent.replace(/\s+/g,' '));console.log('chart:',$('gChart').textContent.slice(0,40));
 $('gRate').value='4.5';fire($('gRate'),'input');$('col_growth').value='2.5';fire($('col_growth'),'input');
 console.log('chart:',$('gChart').textContent.slice(0,80));
-w.colRefresh();const t=w.colEval(w.colInputs()).tax;console.log('tax',JSON.stringify(t));
+w.colRefresh();console.log('설정비용',$('col_costInfo').textContent);
 console.log('errors',errs.filter(e=>!/fonts/.test(e)));process.exit(0)})();
