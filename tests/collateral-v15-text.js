@@ -199,6 +199,14 @@ section('확인서', function () {
   eq('G6 상황 한 줄', run(8, { trust_eligible: 'N', pref: { rent: 'DEPOSIT' } }).out.confirmation.plan_lines.length, 1);
   eq('G4 상황 한 줄', run(8, { pref: { rent: 'DEPOSIT', recon: 'PLANNED' } }).out.confirmation.plan_lines.length, 1);
   eq('계획 제약 없으면 0줄', c.plan_lines, []);
+  /* D6 (나): 확인서가 없는 네 가지 경우에도 확인 줄이 나온다 */
+  [['C 저당권만+보증금', run(9, { trust_eligible: 'N', pref: { rent: 'DEPOSIT' } })],
+   ['C 상충', run(9, { pref: { rent: 'DEPOSIT', recon: 'PLANNED' } })],
+   ['신탁만+재건축', run(8, { mortgage_eligible: 'N', pref: { recon: 'PLANNED' } })],
+   ['A+재건축', run(1, { pref: { recon: 'PLANNED' } })]].forEach(function (p) {
+    var f = p[1].out.confirmation;
+    eq('계획 확인서 ' + p[0], f && [f.form, f.text, f.plan_lines.length], [null, '', 1]);
+  });
   Object.keys(M.PLAN).forEach(function (k) {
     clean('확인서 줄 ' + k, M.fmt(M.PLAN[k], {}, {}));
     /* '이어받다'는 배우자·자녀 승계를 뜻한다. 재건축 때 연금이 유지되는 것은 '계속 받다' */
@@ -243,7 +251,10 @@ section('전수', function () {
         var cf = out.confirmation;
         ok('확인서 있음 | ' + tag, !!cf && !cf.missing && !!cf.title && !!cf.text, JSON.stringify(cf));
         if (cf) { clean('확인서 ' + tag, cf.title); clean('확인서 ' + tag, cf.text); cf.plan_lines.forEach(function (l) { clean('확인서 줄 ' + tag, l); }); }
-      } else eq('확인서 없음 | ' + tag, out.confirmation, null);
+      } else {
+        var lines = r.warnings.filter(function (w) { return !!M.PLAN[w]; }).length;
+        eq('계획 확인 | ' + tag, out.confirmation ? [out.confirmation.form, out.confirmation.plan_lines.length] : null, lines && r.recommendation ? [null, lines] : null);
+      }
     }); }); }); }); }); });
   });
   ALLN.concat(ALLG).forEach(function (id) { ok('전수에서 도달 ' + id, seen[id] === 1); });

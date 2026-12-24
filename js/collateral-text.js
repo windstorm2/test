@@ -115,7 +115,7 @@ var COL15_CONFIRM_PLAN = {
 };
 
 var COL15_REASON_TEXT = {
-  R12: '자녀가 없는 쪽이 있어 상속인이 부모·형제자매·4촌 이내 친척까지 넓어집니다.',
+  NO_CHILD: '자녀가 없는 쪽이 있어 상속인이 부모·형제자매·4촌 이내 친척까지 넓어집니다.',
   R3: '자녀 중 국적상실·외국국적·행방불명인 사람이 있어 서류 발급과 송달에 시간이 걸립니다.'
 };
 
@@ -163,7 +163,7 @@ function col15TextCtx(res) {
   };
   var years = (typeof COL15_CFG === 'object' && COL15_CFG && COL15_CFG.reconAgedYears) ? COL15_CFG.reconAgedYears : 30;
   var codes = (res && res.reason_codes) || [], rs = [];
-  if (codes.indexOf('R1') >= 0 || codes.indexOf('R2') >= 0) rs.push(COL15_REASON_TEXT.R12);
+  if (codes.indexOf('R1') >= 0 || codes.indexOf('R2') >= 0) rs.push(COL15_REASON_TEXT.NO_CHILD);
   if (codes.indexOf('R3') >= 0) rs.push(COL15_REASON_TEXT.R3);
   var vars = {
     cost: ctx.costKnown ? col15Won(res.cost_amount) : null,
@@ -202,14 +202,20 @@ function colRender15(res) {
   return out;
 }
 
-/* 확인서 본문. 확인서가 필요 없는 결과면 null. 확인이 필요한 방식은 required_for에 있다(고객이 고르기 전에는 확정하지 않음). */
+/* 확인서 본문. 확인서(N1-S·N2)도 계획 제약 줄도 없으면 null.
+   D6 (나): 확인서가 없는 경우에도 계획 제약이 있으면 form:null 인 '계획 확인' 한 장을 만든다.
+   form 확인은 required_for의 방식을 골랐을 때만, plan_lines 확인은 어느 방식을 골라도 받는다. */
 function colConfirm15(res) {
-  if (!res || !res.confirmation_form) return null;
+  if (!res || res.status === 'ERROR') return null;
+  var lines = [];
+  (res.warnings || []).forEach(function (w) { if (COL15_CONFIRM_PLAN[w]) lines.push(COL15_CONFIRM_PLAN[w]); });
+  if (!res.confirmation_form) {
+    if (!lines.length || !res.recommendation) return null;
+    return { form: null, title: '계획 확인서', required_for: [], required: null, text: '', plan_lines: lines, plan_lines_draft: true };
+  }
   var def = COL15_CONFIRM[res.confirmation_form];
   if (!def) return { form: res.confirmation_form, title: '', text: '', plan_lines: [], missing: true };
   var c = col15TextCtx(res), n = COL15_NOTICE[def.noticeId];
-  var lines = [];
-  (res.warnings || []).forEach(function (w) { if (COL15_CONFIRM_PLAN[w]) lines.push(COL15_CONFIRM_PLAN[w]); });
   return {
     form: res.confirmation_form, title: def.title,
     required_for: (res.confirmation_required_for || []).slice(),
