@@ -1,6 +1,6 @@
 # 폴더 구조
 
-최종 수정: 2026-12-24
+최종 수정: 2026-12-25
 
 ## 현재 구조
 
@@ -94,7 +94,7 @@ Git은 빈 폴더를 저장하지 못하므로 `forms/`에는 안내용 `README.
 
 ## v6.1 추가 (2026-11-23)
 
-- `js/collateral.js` : Step 5 담보방식 화면. `colInputs()`, `colJudge()`, `colRefresh()`, `colDraw()`, `colPrint()`, `colInit()`. 판정은 `collateral-v15.js`가 한다(v6.1의 `colEval`은 `backup/collateral-v6.1/`)
+- `js/collateral.js` : Step 5 담보방식 화면. `colInputs()`(그래프용 나이·상승률), `colEngineInput()`(판정 입력), `colJudge()`, `colRefresh()`, `colDraw()`, `colPrint()`, `colInit()`. 판정은 `collateral-v15.js`가 한다(v6.1의 `colEval`은 `backup/collateral-v6.1/`)
 - script 순서: common → api → customer → building → landuse → price → pension → chart → application → collateral-v15 → collateral-text → collateral → main
 - `js/main.js` 끝에서 `colInit()`을, `js/application.js`의 `updateDocList()` 첫머리에서 `colRefresh()`를 부릅니다
 - `S.userBase` : 상담자가 가격 기준을 직접 골랐는지 표시. `js/main.js`에서 켜고 `js/building.js`의 `resetUnit()`에서 끕니다

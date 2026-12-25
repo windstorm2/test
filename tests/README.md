@@ -11,7 +11,7 @@
 | `ui-fixedterm.js` | 지급기간 선택지 연령별 비활성화, 확정혼합 결과 표시·신청서 반영 확인 | `node ui-fixedterm.js` |
 | `worker-landuse.mjs` | 정비구역 지정 분류, 부산 사업 매칭, 조회 실패 구분, 키·전화번호 미노출 확인(가짜 응답, 실패하면 오류로 끝남) | `node worker-landuse.mjs` |
 | `ui-landuse.js` | 정비구역 카드 문구, 중복 조회 방지, 늦은 응답 처리 확인(실패하면 오류로 끝남) | `node ui-landuse.js` |
-| `ui-collateral.js` | 담보방식 화면: 선택 차단(버튼·신청서 목록), 전환 사유, 확인서·계획 확인, 입력 변경 시 초기화, 인쇄(실패하면 오류로 끝남) | `node ui-collateral.js` |
+| `ui-collateral.js` | 담보방식 화면: 선택 차단(버튼·신청서 목록), 전환 사유, 확인서·계획 확인, 입력 변경 시 초기화, 옛 설정금액·늦은 응답 차단, 인쇄(실패하면 오류로 끝남) | `node ui-collateral.js` |
 | `hf-sise.mjs` | HF 시세 응답 해석 확인(가짜 응답) | `node hf-sise.mjs` |
 | `collateral-v15.js` | 담보방식 v1.5 판정 엔진: 요건 9.5 T1~T22, 전수 조합, 경계값(실패하면 오류로 끝남, 설치 불필요) | `node collateral-v15.js` |
 | `collateral-v15-text.js` | 담보방식 v1.5 문구: 모든 ID에 문구가 있는지, `{앞 / 뒤}`·`[조건]` 처리, 치환 잔재·출처 번호 없음(실패하면 오류로 끝남, 설치 불필요) | `node collateral-v15-text.js` |
