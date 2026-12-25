@@ -33,10 +33,10 @@
 | 3 고지·유의사항 | 완료 | 2c7f368, c39d988, ded175f | `js/collateral-text.js`의 `colRender15`, `colConfirm15`. `node tests/collateral-v15-text.js` → 전수 12,960건 · 통과 522,345 · 실패 0. `index.html`에 script만 추가(화면에서는 호출하지 않음) |
 | 4 화면 | 완료 | b919955, aa5d1a1 외 | `js/collateral.js` 새로 작성. `node tests/ui-collateral.js` → 통과 44 · 실패 0. Chrome으로 화면·고객용 인쇄·신청서 인쇄 확인 |
 | 5 연결부 | 완료 | aa5d1a1, 100ad79 | |
-| 6 문서·검토 | 완료(main 반영 제외) | 100ad79 외 | 별도 검토자 대조 → 지적 수정, 문서 갱신, Chrome 확인 |
+| 6 문서·검토 | 완료, main 반영(2026-12-25) | 100ad79 외 | 별도 검토자 대조 → 지적 수정, 문서 갱신, Chrome 확인 |
 
 ## 3. 다음 할 일
-- main 반영: 사용자 확인 후.
+- main 반영 완료(2026-12-25, 사용자 확인). 아래 0절의 브랜치 안내는 반영 전 작업 기록입니다. 이후 수정은 main 기준입니다.
 - 배포 화면에서 확인: Step 4 산출 → Step 5 비용 자동 계산(실제 Worker 응답 필요).
 
 ### 6단계 검토에서 고친 것 (2026-12-25)
