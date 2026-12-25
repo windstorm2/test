@@ -342,6 +342,7 @@ function colPrintHtml(view, forStaff) {
   h.push('<p>선택: ' + colEsc(S.col.pick ? COL_PICK_NAME[S.col.pick] + (view.todo.length ? ' (확인 미완료, 신청서 미반영)' : '') : '선택 전') + '</p>');
   if (out.customer.length) h.push('<h2>알려 드리는 내용</h2>');
   out.customer.forEach(function(n) { h.push('<h3>' + colEsc(n.title) + '</h3><p>' + colEsc(n.text) + '</p>'); });
+  h.push('<div class="col-keep">');
   var cf = out.confirmation, showForm = !!(cf && cf.form && (!view.method || cf.required_for.indexOf(view.method) >= 0));
   if (cf && (showForm || cf.plan_lines.length)) {
     var mark = function(id) { return view.method && $(id).checked ? '☑' : '☐'; };
@@ -350,6 +351,7 @@ function colPrintHtml(view, forStaff) {
     cf.plan_lines.forEach(function(l, i) { h.push('<p>' + mark('col_ckPlan' + i) + ' ' + colEsc(l) + '</p>'); });
   }
   if (!forStaff) h.push('<p class="col-sign">　　　　년　　월　　일<br><br>신청인 성명　　　　　　　　　(서명)<br><br>배우자 성명　　　　　　　　　(서명)<br><br>상담직원 성명　　　　　　　　(서명)</p>');
+  h.push('</div>');
   if (forStaff) {
     h.push('<h2>판정 기록</h2>');
     h.push('<p>등급 ' + colEsc(res.grade || '-') + ' · 케이스 ' + colEsc(res.case_id || '-') + ' · 결과 ' + colEsc(res.recommendation || res.status) + ' · 근거 ' + colEsc(res.basis || '-') +

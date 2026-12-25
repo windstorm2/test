@@ -484,6 +484,7 @@ body.locked .login-gate { display:flex; }
 .col-staff { border:1px dashed #b0890a; border-radius:8px; padding:4px 10px 8px; margin:10px 0; background:#fffdf4; }
 .col-why { font-size:13px; color:#a33; margin-top:6px; }
 .col-flow { border:1px solid #c9d3de; border-radius:8px; padding:10px 12px; margin-top:10px; }
+.col-flow ul { margin:4px 0 6px 20px; padding:0; font-size:14px; line-height:1.55; }
 .col-check { display:flex; gap:8px; align-items:flex-start; font-size:14px; margin:8px 0; }
 .col-check input { width:18px; height:18px; flex:none; }
 
@@ -496,6 +497,7 @@ body.locked .login-gate { display:flex; }
   #colPrintArea h2 { font-size:13pt; margin:12px 0 4px; break-after:avoid; }
   #colPrintArea h3 { font-size:11.5pt; margin:8px 0 2px; break-after:avoid; }
   #colPrintArea p, #colPrintArea li { margin:2px 0; orphans:3; widows:3; }
+  #colPrintArea .col-keep { break-inside:avoid; }
   #colPrintArea .col-raw { font-size:8pt; word-break:break-all; }
   #colPrintArea .col-sign { text-align:right; margin-top:14px; break-inside:avoid; }
 }
