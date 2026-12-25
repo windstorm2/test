@@ -52,7 +52,6 @@ function colApprovalDate(raw, asOf) {
   return (col15ParseDate(iso) && +m[1] > 1900 && iso <= asOf) ? iso : '';
 }
 
-/* 화면 값 → 엔진 입력. 선택·전환 값은 넣지 않는다. */
 /* 화면이 대신 채우는 값(배우자 있음, 보증금 임대 계획)은 판정 전에 맞춘다. */
 function colSync() {
   if (!S.col.q1Touched) $('col_q1').value = colHasSpouseInfo() ? 'Y' : '';
@@ -61,12 +60,69 @@ function colSync() {
   if (forced) { rent.value = 'DEPOSIT'; S.col.forcedRent = true; }
   else if (S.col.forcedRent) { rent.value = ''; S.col.forcedRent = false; }
   rent.disabled = forced;
+
+  // 등기부 소유 구분: 고르기 전에는 '미확인'. 신청서에서 '공동'을 고른 경우는 그대로 따른다.
+  var radio = document.querySelector('input[name="ownership"]:checked');
+  var joint = !!radio && radio.value === '공동';
+  $('col_owner').value = joint ? '공동' : (S.col.ownerChecked ? '단독' : '');
+
+  // 주소나 호가 바뀌면 그 주택에 딸린 답을 지운다.
+  var addr = S.addr ? String(S.addr.roadAddr || '') + '|' + String(S.addr.jibunAddr || '') : '';
+  var ho = colVal('hoSel') !== '' ? colVal('dongSel') + '/' + colVal('hoSel') : '';
+  var moved = (addr && S.col.addrKey && addr !== S.col.addrKey) || (ho && S.col.hoKey && ho !== S.col.hoKey);
+  if (addr) { if (addr !== S.col.addrKey) S.col.hoKey = ''; S.col.addrKey = addr; }
+  if (ho) S.col.hoKey = ho;
+  if (moved) {
+    $('col_leases').value = '0';
+    ['col_keepLease', 'col_recon', 'col_costSelf', 'col_costAdj'].forEach(function(id) { $(id).value = ''; });
+    ['col_trustNA', 'col_reconDeadline', 'col_ownerOther'].forEach(function(id) { $(id).value = 'N'; });
+    S.col.ownerChecked = false;
+    if (!joint) $('col_owner').value = '';
+    if (rent.disabled) { rent.value = ''; rent.disabled = false; S.col.forcedRent = false; }
+  }
+
+  // 숨겨지는 비용 답은 남기지 않는다. 상향 조정은 설정금액이 바뀌면 다시 받는다.
+  var amount = colSetAmount();
+  if (amount) $('col_costSelf').value = '';
+  if (amount !== S.col.amount) $('col_costAdj').value = '';
+  S.col.amount = amount;
 }
 function colHasSpouseInfo() {
   return colVal('spouseBirth').replace(/\D/g, '').length > 0 || colVal('sp_name').trim().length > 0 || colVal('sp_ssn').replace(/\D/g, '').length > 0;
 }
 
+/* 연소자 만나이와 상승률. Step 4 그래프(chart.js)와 지급기간 선택(pension.js)이 쓴다. */
+function colAgeOf(v) {
+  var s = String(v || '').replace(/\D/g, '');
+  if (s.length === 6) s = ymd6To8(s);
+  if (s.length !== 8) return null;
+  var y = +s.slice(0, 4), m = +s.slice(4, 6), d = +s.slice(6, 8), t = new Date();
+  if (!y || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  var a = t.getFullYear() - y;
+  if (t.getMonth() + 1 < m || (t.getMonth() + 1 === m && t.getDate() < d)) a--;
+  return a >= 0 && a < 130 ? a : null;
+}
 function colInputs() {
+  var a1 = colAgeOf(colVal('ownerBirth')), a2 = colAgeOf(colVal('spouseBirth'));
+  return {
+    age: a1 == null ? null : (colHasSpouseInfo() && a2 != null ? Math.min(a1, a2) : a1),
+    growth: colVal('col_growth') === '' ? null : Number(colVal('col_growth'))
+  };
+}
+
+/* 예상연금을 산출한 조건. 설정금액은 주택가격과 나이에 따라 달라지므로 셋 중 하나라도 바뀌면 다시 산출해야 한다. */
+function colPensionKey() {
+  return [colVal('ownerBirth').replace(/\D/g, ''), colVal('spouseBirth').replace(/\D/g, ''), Number(colVal('housePrc')) || 0].join('|');
+}
+function colSetAmount() {
+  var pr = S.pensionRes;
+  if (!pr || !pr.guarantee || S.pensionKey !== colPensionKey()) return 0;
+  var n = Number(pr.guarantee.setAmount);
+  return n > 0 && n % 1 === 0 ? n : 0;
+}
+
+/* 화면 값 → 판정 엔진 입력. 선택·전환 값은 넣지 않는다. */
+function colEngineInput() {
   var asOf = colToday();
   var q1 = colVal('col_q1');   // 배우자 입력이 있으면 colSync가 '있음'을 미리 채운다. 없다고 '없음'으로 정하지는 않는다.
   var q2 = colVal('col_q2');
@@ -74,18 +130,16 @@ function colInputs() {
   var q4 = (q1 === 'Y' && q2 === 'Y' && q3 === 'Y') ? colVal('col_q4') : '';
   var q5 = (q2 === 'Y' || (q1 === 'Y' && q3 === 'Y')) ? colVal('col_q5') : '';
 
-  var radio = document.querySelector('input[name="ownership"]:checked');
-  var ownership = colVal('col_ownerOther') === 'Y' ? 'OTHER' : (radio && radio.value === '공동' ? 'JOINT' : 'SOLE');
+  var ownership = colVal('col_ownerOther') === 'Y' ? 'OTHER' : ({ '공동': 'JOINT', '단독': 'SOLE' }[colVal('col_owner')] || null);
 
   var leases = Math.max(0, Math.floor(Number(colVal('col_leases')) || 0));
   var keep = leases >= 1 ? colVal('col_keepLease') : '';
   var trustNA = colVal('col_trustNA') === 'Y' || colVal('col_reconDeadline') === 'Y' || (leases >= 5 && colVal('house_type') !== '단독주택' && keep === 'Y');
 
   var price = Number(colVal('housePrc')) || 0;
-  var pr = (typeof S === 'object' && S.pensionRes) || null;
-  var setAmount = pr && pr.guarantee && Number(pr.housePrc) === price ? Number(pr.guarantee.setAmount) : 0;
+  var setAmount = colSetAmount();
   var cost;
-  if (setAmount > 0 && setAmount % 1 === 0) {
+  if (setAmount > 0) {
     var adj = colVal('col_costAdj');
     var base = colCost15(setAmount, asOf).cost_class;
     if (adj && col15ClassRank(adj) <= col15ClassRank(base)) adj = '';   // 상향만 허용
@@ -130,6 +184,11 @@ function colJudge(inp) {
     engineIn.override_note = colVal('col_ovrNote').trim() || null;
   }
   var res = colEvalV15(engineIn);
+  // A등급의 세대이음 요청은 거절하고 기록한다(요건 6.3·8.2).
+  if (res.grade === 'A' && $('col_genReq').checked) {
+    engineIn.override_reason = 'OVR_GENERATION';
+    res = colEvalV15(engineIn);
+  }
   var view = { inp: inp, res: res, out: colRender15(res), method: method, todo: [], allowed: [] };
   // 보증금 임대가 있는데 유지 여부를 모르면 저당권 가능 여부를 정할 수 없다.
   view.needKeep = sc.leases >= 1 && !sc.keepLease;
@@ -161,16 +220,18 @@ function colRefresh() {
     if (fromList) S.col.pick = sel.value;
 
     colSync();
-    var inp = colInputs();
+    var inp = colEngineInput();
     var sig = JSON.stringify(inp);
     if (S.col.sig !== null && sig !== S.col.sig) {
       if (S.col.pick && !fromList) S.col.resetNote = true;
       var keepPick = fromList ? S.col.pick : '';
+      if (!S.col.genClicked) $('col_genReq').checked = false;
       colClearPick();
       S.col.pick = keepPick;
       S.col.blockedNote = '';
     }
     S.col.sig = sig;
+    S.col.genClicked = false;
     var method = COL_METHOD[S.col.pick] || '';
     if (method !== S.col.method) { colClearChecks(); S.col.method = method; }
 
@@ -279,7 +340,6 @@ function colDraw(view, blocked) {
     colHtml('col_costInfo', '설정금액 ' + col15Won(inp.cost.collateral_amount) + '원 → 예상 실부담액 ' + col15Won(c.total) + '원 (' + c.cost_class + ')');
     Array.prototype.forEach.call($('col_costAdj').options, function(o) { o.disabled = !!o.value && col15ClassRank(o.value) <= col15ClassRank(c.cost_class); });
   } else colHtml('col_costInfo', 'Step 4에서 예상연금을 산출하면 설정금액으로 자동 계산합니다. 산출할 수 없을 때만 고객 평가를 받으세요.');
-  $('col_owner').value = inp.ownership === 'JOINT' || (document.querySelector('input[name="ownership"]:checked') || {}).value === '공동' ? '공동' : '단독';
   var lu = S.luTitle ? 'Step 2 정비구역 조회(참고): ' + S.luTitle : 'Step 2 정비구역 조회 결과가 없습니다. 참고만 하고 상담원이 확인하세요.';
   colHtml('col_luRef', colEsc(lu));
   colHtml('col_n9', colEsc(col15Fmt(COL15_NOTICE.N9.text, { gradeA: res.grade === 'A' }, {})));
@@ -296,6 +356,7 @@ function colDraw(view, blocked) {
     b.classList.toggle('active', S.col.pick === v);
   });
   colHtml('colWhy', colWhyBlocked(view));
+  colShow('col_genWrap', view.decided && res.grade === 'A' && view.allowed.indexOf('저당권') < 0);
 
   // 선택 뒤 절차
   var m = view.method, out = view.out;
@@ -338,7 +399,8 @@ function colPrintHtml(view, forStaff) {
   var res = view.res, out = view.out, inp = view.inp, h = [];
   h.push('<h1>' + (forStaff ? '담보제공방식 상담 기록 (직원용)' : '담보제공방식 안내 및 확인') + '</h1>');
   h.push('<p>판정 기준일 ' + inp.as_of + ' · 규칙 버전 ' + colEsc(res.rule_version) + (res.provisional ? ' · <b>잠정(서류 확인 전)</b>' : '') + '</p>');
-  h.push('<h2>' + colEsc(res.display_guide) + '</h2>');
+  var title = !forStaff && res.recommendation ? (res.provisional ? '잠정 — 서류 확인 후 재판정 / ' : '') + COL15_CFG.display[res.recommendation] : res.display_guide;
+  h.push('<h2>' + colEsc(title) + '</h2>');
   h.push('<p>선택: ' + colEsc(S.col.pick ? COL_PICK_NAME[S.col.pick] + (view.todo.length ? ' (확인 미완료, 신청서 미반영)' : '') : '선택 전') + '</p>');
   if (out.customer.length) h.push('<h2>알려 드리는 내용</h2>');
   out.customer.forEach(function(n) { h.push('<h3>' + colEsc(n.title) + '</h3><p>' + colEsc(n.text) + '</p>'); });
@@ -350,7 +412,9 @@ function colPrintHtml(view, forStaff) {
     if (showForm) h.push('<p>' + colEsc(cf.text) + '</p><p>' + mark('col_ckForm') + ' 위 내용을 확인했습니다.</p>');
     cf.plan_lines.forEach(function(l, i) { h.push('<p>' + mark('col_ckPlan' + i) + ' ' + colEsc(l) + '</p>'); });
   }
-  if (!forStaff) h.push('<p class="col-sign">　　　　년　　월　　일<br><br>신청인 성명　　　　　　　　　(서명)<br><br>배우자 성명　　　　　　　　　(서명)<br><br>상담직원 성명　　　　　　　　(서명)</p>');
+  var signable = !res.provisional && !!view.method && !view.todo.length;
+  if (!forStaff && !signable) h.push('<p><b>안내용입니다. 서명을 받지 않습니다.</b> 확인할 내용이 남아 있습니다.</p>');
+  if (!forStaff && signable) h.push('<p class="col-sign">　　　　년　　월　　일<br><br>신청인 성명　　　　　　　　　(서명)<br><br>배우자 성명　　　　　　　　　(서명)<br><br>상담직원 성명　　　　　　　　(서명)</p>');
   h.push('</div>');
   if (forStaff) {
     h.push('<h2>판정 기록</h2>');
@@ -382,12 +446,14 @@ function colPrintDone() {
 function colInit() {
   var sec = $('colSec');
   if (!sec) return;
-  S.col = { last: null, view: null, sig: null, pick: '', method: '', written: '', resetNote: false, forcedRent: false, q1Touched: false, blockedNote: '' };
+  S.col = { last: null, view: null, sig: null, pick: '', method: '', written: '', resetNote: false, forcedRent: false, q1Touched: false, blockedNote: '', ownerChecked: false, addrKey: '', hoKey: '', amount: 0, genClicked: false };
 
   var refresh = function() { if (typeof updateDocList === 'function') updateDocList(); else colRefresh(); };
   var onAny = function(e) {
     var t = e.target;
     if (t && t.id === 'col_q1') S.col.q1Touched = t.value !== '';
+    if (t && t.id === 'col_owner') S.col.ownerChecked = t.value !== '';
+    if (t && t.id === 'col_genReq') S.col.genClicked = true;
     if (t && t.id === 'col_owner') {
       var rd = document.querySelector('input[name="ownership"][value="' + t.value + '"]');
       if (rd && !rd.checked) { rd.checked = true; rd.dispatchEvent(new Event('change', { bubbles: true })); }
@@ -414,6 +480,6 @@ function colInit() {
     e.addEventListener('input', refresh);
     e.addEventListener('change', refresh);
   });
-  document.querySelectorAll('input[name="ownership"]').forEach(function(e) { e.addEventListener('change', colRefresh); });
+  document.querySelectorAll('input[name="ownership"]').forEach(function(e) { e.addEventListener('change', function() { S.col.ownerChecked = true; colRefresh(); }); });
   refresh();
 }

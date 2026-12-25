@@ -24,6 +24,7 @@ var S = {
   priceErr: null,
   priceLoading: false,
   priceSeq: 0,
+  unitSeq: 0,
   sise: null,
   siseLoading: false,
   siseP: null,

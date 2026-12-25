@@ -39,10 +39,12 @@ function searchAddrUI() {
 function resetUnit() {
   S.unit = null; S.det = null; S.land = null; S.landRightRatio = ''; S.price = null; S.priceErr = null; S.base = ''; S.userBase = false; S.officetel = false;
   S.priceSeq++;
+  S.unitSeq++;
   $('area').value = ''; $('area').readOnly = true;
   $('housePrc').value = ''; $('priceBase').innerHTML = ''; $('priceMsg').innerHTML = '';
   $('bldPriceBanner').innerHTML = '';
   $('resultSec').style.display = 'none';
+  if (typeof updateDocList === 'function') updateDocList(); // 옛 판정·선택이 신청서에 남지 않게 다시 판정
 }
 
 function mapPurpsToHouseType(purpsStr) {
@@ -360,7 +362,7 @@ function pickAddr(a) {
 
   // 2) 표제부 조회
   setPill('stUnit', 'loading', '⏳ 건축물대장 조회 중...');
-  var dongsP = api('/api/bld/dongs?' + qs(a)).then(function(b) { S.bld = b; return b; });
+  var dongsP = api('/api/bld/dongs?' + qs(a)).then(function(b) { if (S.addr === a) S.bld = b; return b; });
 
   if (ho) {
     var dLabel = dong ? (/동$/.test(dong) ? dong : dong + '동') : '(동 없음)';
@@ -368,9 +370,10 @@ function pickAddr(a) {
     fill($('dongSel'), [dLabel], function(x) { return x; }, '동'); $('dongSel').value = '0';
     fill($('hoSel'), [hLabel], function(x) { return x; }, '호'); $('hoSel').value = '0';
     banner('bldMsg', 'info', '<b>' + (dong ? dLabel + ' ' : '') + hLabel + '</b> 조회 중...');
-    dongsP.catch(function() { return null; }).then(function() { loadUnit(dong, ho, null, dongsP); }); // 동별 필지를 알아낸 뒤 조회
+    dongsP.catch(function() { return null; }).then(function() { if (S.addr === a) loadUnit(dong, ho, null, dongsP); }); // 동별 필지를 알아낸 뒤 조회
 
     dongsP.then(function(b) {
+      if (S.addr !== a) return;
       if (b && b.dongs && b.dongs.length) {
         fill($('dongSel'), b.dongs, function(x) { return x; }, '동 선택');
         var dCore = digits(dong) || dong;
@@ -383,6 +386,7 @@ function pickAddr(a) {
 
   banner('bldMsg', 'info', '건축물대장 표제부 조회 중...');
   dongsP.then(function(b) {
+    if (S.addr !== a) return;
     startLandFetch(a, '', '', b.platArea);
     if (!b.dongs.length) {
       setPill('stUnit', 'ok', '✓ 일반건축물');
@@ -406,6 +410,7 @@ function pickAddr(a) {
     }
     if (b.dongs.length === 1) { $('dongSel').value = '0'; $('dongSel').onchange(); }
   }).catch(function(e) {
+    if (S.addr !== a) return;
     setPill('stUnit', 'fail', '✗ 건축물대장 오류');
     banner('bldMsg', 'err', '건축물대장 조회 실패: ' + e.message + ' — 전용면적·가격을 직접 입력해 진행하세요.');
     $('area').readOnly = false;
@@ -440,9 +445,10 @@ function loadUnit(dong, ho, u, dongsP) {
   S.priceLoading = true;
   bldPriceSummary();
 
-  var unitP = api('/api/bld/unit?' + qs(p));
+  var unitP = api('/api/bld/unit?' + qs(p)), seq = S.unitSeq;
 
   unitP.then(function(d) {
+    if (seq !== S.unitSeq) return;
     S.det = d;
     $('area').value = d.area != null ? d.area : '';
     $('area').readOnly = d.area != null;
@@ -461,6 +467,7 @@ function loadUnit(dong, ho, u, dongsP) {
     bldPriceSummary();
 
     return dongsP.then(function(b) { return b; }, function() { return null; }).then(function(b) {
+      if (seq !== S.unitSeq) return;
       var finalDong = (d.matched && d.matched.dongNm) ? d.matched.dongNm : dong;
       var finalHo   = (d.matched && d.matched.hoNm) ? d.matched.hoNm : ho;
       var pkList = (d.pks && d.pks.length) ? d.pks.join(',') : (d.pk || (u && u.pks ? u.pks.join(',') : ''));
@@ -488,6 +495,7 @@ function loadUnit(dong, ho, u, dongsP) {
       bldPriceSummary();
     });
   }).catch(function(e) {
+    if (seq !== S.unitSeq) return;
     setPill('stUnit', 'fail', '✗ 전유부 조회 실패');
     banner('bldMsg', 'err', '건축물대장 조회 실패: ' + e.message + ' — 전용면적·가격을 직접 입력해 진행하세요.');
     $('area').readOnly = false;

@@ -77,7 +77,9 @@ $('dongSel').onchange = function() {
   var dong = S.bld.dongs[Number(i)];
   resetUnit(); $('hoSel').innerHTML = ''; $('hoSel').disabled = true;
   setPill('stUnit', 'loading', '⏳ ' + dong + ' 호 목록 조회 중...');
+  var seq = S.unitSeq;
   api('/api/bld/units?' + qs(Object.assign({}, lotFor(dong), { dongNm: dong }))).then(function(units) {
+    if (seq !== S.unitSeq) return;
     S.units = units;
     if (!units.length) {
       setPill('stUnit', 'none', '전유부 목록 없음');
@@ -93,6 +95,7 @@ $('dongSel').onchange = function() {
     renderBldBanner(dong, '', null);
     if (units.length === 1) { $('hoSel').value = '0'; $('hoSel').onchange(); }
   }).catch(function(e) {
+    if (seq !== S.unitSeq) return;
     setPill('stUnit', 'fail', '✗ 호 목록 실패');
     banner('bldMsg', 'err', '호 목록 조회 실패: ' + e.message);
   });
@@ -141,6 +144,7 @@ $('calcBtn').onclick = function() {
 
   $('calcState').textContent = '예상연금 API 호출 중... (최대 5~6건 호출, 수 초 소요)';
   $('calcBtn').disabled = true;
+  var reqKey = colPensionKey(); // 어떤 조건으로 산출했는지(Step 5 설정비용)
 
   api('/api/pension', {
     method: 'POST',
@@ -155,6 +159,7 @@ $('calcBtn').onclick = function() {
       under25: $('under25').value
     })
   }).then(function(r) {
+    S.pensionKey = reqKey;
     if (r && r.compare) { showCompareCol(r, 0); return; }
     S.pensionAll = null; S.cmpIdx = 0;
     S.pensionRes = r;

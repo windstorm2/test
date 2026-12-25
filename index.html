@@ -200,7 +200,7 @@
     </div>
     <div class="col-qhead">② 주택·제도</div>
     <div class="col-grid">
-      <div><label for="col_owner">주택 소유 구분(등기부)</label><select id="col_owner"><option value="단독">신청인 단독소유</option><option value="공동">부부 공동소유</option></select></div>
+      <div><label for="col_owner">주택 소유 구분(등기부)</label><select id="col_owner"><option value="">-- 등기부 확인 전 --</option><option value="단독">신청인 단독소유</option><option value="공동">부부 공동소유</option></select></div>
       <div><label for="col_ownerOther">부부 외의 사람(자녀 등)과 공동소유입니까?</label><select id="col_ownerOther"><option value="N">아니오</option><option value="Y">예 (판정 범위 밖, 참고용)</option></select></div>
       <div><label for="col_leases">보증금 있는 임대차 건수</label><input type="number" id="col_leases" min="0" step="1" value="0"></div>
       <div id="col_keepWrap"><label for="col_keepLease">지금의 보증금 임대를 유지하시겠습니까?</label><select id="col_keepLease"><option value="">-- 선택 --</option><option value="Y">유지한다</option><option value="N">보증금을 돌려주거나 월세로 바꾼다</option></select></div>
@@ -229,6 +229,7 @@
       <button type="button" class="c-btn sub" id="colReload">앞 단계 값 다시 불러오기</button>
     </div>
     <div id="colWhy" class="col-why"></div>
+    <div id="col_genWrap" style="display:none"><label class="col-check"><input type="checkbox" id="col_genReq"> 고객이 세대이음(자녀 승계)을 원했습니다. 이용할 수 없음을 안내하고 기록합니다.</label></div>
     <div id="colFlow" class="col-flow" style="display:none">
       <div id="col_ovrWrap" class="col-grid">
         <div><label for="col_ovr">권장과 다른 방식을 고른 사유</label><select id="col_ovr"><option value="">-- 선택 --</option><option value="OVR_GENERATION">자녀가 주택연금을 이어받는 계획(세대이음)</option><option value="OVR_SPOUSE">배우자가 자녀 동의 없이 이어받기를 원함</option><option value="OVR_BENEFICIARY">잔여재산을 받을 사람을 지정하고 싶음</option><option value="OVR_OTHER">그 밖의 사유(직접 기재)</option></select></div>

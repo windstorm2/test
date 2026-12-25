@@ -43,6 +43,7 @@ function family(p, kind) {
 function prefs(p, own = 'NOT_IMPORTANT', rent = 'NONE') { p.set('col_own', own); p.set('col_rent', rent); p.set('col_recon', 'LOW'); }
 function pension(p, setAmount, price = 300000000) {
   p.w.S.pensionRes = { housePrc: price, rows: [], guarantee: { setAmount } };
+  p.w.S.pensionKey = p.w.colPensionKey();
   p.w.updateDocList();
 }
 
@@ -142,6 +143,54 @@ function pension(p, setAmount, price = 300000000) {
   eq('인쇄 뒤 정리', [p.d.body.classList.contains('col-printing'), p.$('colPrintArea').innerHTML], [false, '']);
   p.$('colPrintStaff').click(); t = p.$('colPrintArea').textContent;
   ok('직원용 인쇄', t.includes('판정 기록') && t.includes('상담원 유의사항') && t.includes('입력값'));
+  p.w.dispatchEvent(new p.w.Event('afterprint'));
+
+  /* ---- 6단계 검토에서 나온 것 ---- */
+  // 생년월일이 바뀌면 옛 설정금액을 쓰지 않는다
+  p = await open(); family(p, 'C'); prefs(p); pension(p, 1000000000); p.pick('신탁(포괄)'); p.check('col_ckNotice');
+  eq('설정금액으로 반영', p.applied(), '신탁(포괄)');
+  p.set('ownerBirth', '700101');
+  ok('나이가 바뀌면 다시 산출해야 함', p.applied() === '' && p.shown('col_costSelfWrap') && !p.shown('col_costAdjWrap'));
+  // 숨겨진 비용 답이 되살아나지 않는다
+  p = await open(); family(p, 'C'); prefs(p); p.set('col_costSelf', '낮음'); pension(p, 500000000); p.set('col_costAdj', '높음');
+  p.set('housePrc', '310000000');
+  eq('자기평가·조정 지움', [p.$('col_costSelf').value, p.$('col_costAdj').value], ['', '']);
+  // 주택 조회를 다시 시작하면 선택이 남지 않고, 주소가 바뀌면 그 주택의 답을 지운다
+  p = await open(); p.w.S.addr = { roadAddr: '가', jibunAddr: '1' }; family(p, 'C'); prefs(p); p.set('col_costSelf', '낮음'); p.pick('근저당권'); p.check('col_ckNotice');
+  p.set('col_leases', '2'); p.set('col_keepLease', 'N'); p.pick('근저당권'); p.check('col_ckNotice');
+  eq('반영 상태', p.applied(), '근저당권');
+  p.w.resetUnit();
+  eq('조회 초기화 즉시 선택 해제', p.applied(), '');
+  p.w.S.addr = { roadAddr: '나', jibunAddr: '2' }; p.w.updateDocList();
+  eq('주소 변경: 주택 관련 답 지움', ['col_leases', 'col_recon', 'col_trustNA', 'col_keepLease'].map(i => p.$(i).value), ['0', '', 'N', '']);
+  // 늦게 온 이전 주소의 건축물대장 응답
+  p = await open();
+  {
+    const gates = {}, W = p.w;
+    W.api = u => u.indexOf('/api/bld/dongs') === 0 ? new W.Promise(r => { gates[/ADDR_A/.test(decodeURIComponent(u)) ? 'a' : 'b'] = r; }) : new W.Promise(() => {});
+    const A = { roadAddr: 'ADDR_A', roadAddrPart1: 'ADDR_A', jibunAddr: 'A', admCd: '1', bun: '1', ji: '0', platGbCd: '0' };
+    W.pickAddr(A); W.pickAddr(Object.assign({}, A, { roadAddr: 'ADDR_B', roadAddrPart1: 'ADDR_B', jibunAddr: 'B' }));
+    gates.b({ dongs: [], useAprDay: '20150101' }); gates.a({ dongs: [], useAprDay: '19800101' });
+    await new Promise(r => setTimeout(r, 30));
+    eq('늦은 응답은 버림', W.S.bld && W.S.bld.useAprDay, '20150101');
+  }
+  // 등기부 확인 전에는 소유형태 미입력
+  p = await open(); family(p, 'C'); prefs(p); p.set('col_costSelf', '낮음');
+  ok('미확인 → 등기부 확인 안내', p.$('col_owner').value === '' && p.result().includes('소유형태가 입력되지 않았습니다'));
+  p.set('col_owner', '단독');
+  ok('확인하면 안내 사라짐', !p.result().includes('소유형태가 입력되지 않았습니다'));
+  // 고객용 인쇄: 확인이 남았거나 잠정이면 서명란 없음, 내부 코드 없음
+  p.pick('신탁(포괄)'); p.check('col_ckNotice'); p.$('colPrintCustomer').click(); t = p.$('colPrintArea').textContent;
+  ok('미완료 선택: 서명란·내부 코드 없음', !t.includes('(서명)') && !/override|입력 필요/.test(t) && t.includes('서명을 받지 않습니다'), t.slice(0, 120));
+  p.w.dispatchEvent(new p.w.Event('afterprint'));
+  p.set('col_q4', 'UNKNOWN'); p.pick('신탁(포괄)'); p.check('col_ckNotice'); p.$('colPrintCustomer').click();
+  ok('잠정: 서명란 없음', !p.$('colPrintArea').textContent.includes('(서명)'));
+  p.w.dispatchEvent(new p.w.Event('afterprint'));
+  // A등급 세대이음 요청 기록
+  p = await open(); family(p, 'A'); p.set('col_recon', 'LOW'); p.check('col_genReq');
+  ok('세대이음 거절 안내', p.result().includes('세대이음 목적의 저당권 전환을 받지 않습니다'));
+  p.$('colPrintStaff').click();
+  ok('직원용 기록에 남음', p.$('colPrintArea').textContent.includes('A_GENERATION_BLOCKED'));
   p.w.dispatchEvent(new p.w.Event('afterprint'));
 
   ok('저장·전송 없음', !p.stored.some(s => /col|q[1-5]|collateral/i.test(s)) && !p.w.calls.some(u => /col|collat/i.test(u)), JSON.stringify([p.stored, p.w.calls]));
