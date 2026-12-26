@@ -40,7 +40,7 @@ function family(p, kind) {
   if (kind === 'A') { p.set('col_q2', 'N'); p.set('col_q3', 'N'); }
   else { p.set('col_q2', 'Y'); p.set('col_q3', 'Y'); p.set('col_q4', kind === 'B' ? 'Y' : 'N'); p.set('col_q5', 'N'); }
 }
-function prefs(p, own = 'NOT_IMPORTANT', rent = 'NONE') { p.set('col_own', own); p.set('col_rent', rent); p.set('col_recon', 'LOW'); }
+function prefs(p, own = 'NOT_IMPORTANT', lease = 'NONE') { p.set('col_own', own); p.set('col_lease', lease); p.set('col_recon', 'LOW'); }
 function pension(p, setAmount, price = 300000000) {
   p.w.S.pensionRes = { housePrc: price, rows: [], guarantee: { setAmount } };
   p.w.S.pensionKey = p.w.colPensionKey();
@@ -54,7 +54,8 @@ function pension(p, setAmount, price = 300000000) {
   eq('판정 전에는 신청서 목록에서도 못 고름', p.applied(), '');
 
   family(p, 'C');
-  ok('배우자 입력 → q1 미리 채움', p.$('col_q1').value === 'Y' && p.shown('col_q1Hint'));
+  ok('배우자 입력 → 배우자 자녀·소유형태 표시', p.shown('col_q3Wrap') && p.shown('col_ownerWrap') && p.shown('col_q4Wrap'));
+  ok('Step 1에 있음', !p.$('colSec').contains(p.$('col_q2')) && !p.$('colSec').contains(p.$('col_lease')));
   ok('B·C는 선호를 물음', /입력 필요/.test(p.result()), p.result().slice(0, 80));
   prefs(p); p.set('col_costSelf', '낮음');
   ok('C 결과', p.result().includes('저당권 권장 / 신탁 선택 가능'), p.result().slice(0, 80));
@@ -65,7 +66,7 @@ function pension(p, setAmount, price = 300000000) {
   p.check('col_ckNotice');
   eq('반영', p.applied(), '근저당권');
   ok('필요서류 갱신(저당권: 납세증명서 없음)', !p.$('doc-list-table').textContent.includes('지방세 납세증명서'));
-  p.set('col_rent', 'MONTHLY');
+  p.set('col_own', 'IMPORTANT');
   eq('입력이 바뀌면 선택 초기화', [p.applied(), p.$('col_ckNotice').checked], ['', false]);
   ok('초기화 안내', p.msg().includes('다시 선택'), p.msg());
 
@@ -80,6 +81,7 @@ function pension(p, setAmount, price = 300000000) {
   ok('신탁: 납세증명서 포함', p.$('doc-list-table').textContent.includes('지방세 납세증명서'));
 
   // 비용: Step 4 설정금액
+  p.set('col_own', 'NOT_IMPORTANT');
   pension(p, 1000000000);
   ok('설정금액 → 높음 → 신탁 권장', p.result().includes('신탁 권장') && p.$('col_costInfo').textContent.includes('1,200,000') === (p.w.colToday() <= '2027-12-31'), p.$('col_costInfo').textContent);
   eq('비용이 바뀌어 초기화', p.applied(), '');
@@ -112,26 +114,32 @@ function pension(p, setAmount, price = 300000000) {
   eq('A: 목록에서 신탁 선택', p.applied(), '신탁(포괄)');
 
   // 잠정
-  p = await open(); family(p, 'C'); p.set('col_q4', 'UNKNOWN'); prefs(p); p.set('col_costSelf', '낮음');
+  p = await open(); family(p, 'C'); p.set('col_q2', 'UNKNOWN'); prefs(p); p.set('col_costSelf', '낮음');
   p.pick('신탁(포괄)'); p.check('col_ckNotice');
   ok('잠정은 반영 안 함', p.applied() === '' && p.result().includes('잠정'), p.msg());
 
-  // 신탁 불가 + 보증금 임대 (D6 (나): 확인서 없이 계획 확인)
-  p = await open(); family(p, 'C'); p.set('col_trustNA', 'Y'); p.set('col_leases', '1');
-  ok('임대 유지 여부를 먼저 물음', p.shown('col_keepWrap') && p.result().includes('유지하시겠습니까') && p.off().every(Boolean));
-  p.set('col_keepLease', 'Y');
-  ok('둘 다 불가 → 수기 심사', p.result().includes('수기 심사') && p.off().every(Boolean), p.result());
-  p.set('col_keepLease', 'N');
-  eq('유지 안 함 → 강제 입력한 임대 계획을 지움', p.$('col_rent').value, '');
-  p.set('col_rent', 'DEPOSIT'); p.set('col_recon', 'LOW');
-  p.pick('근저당권'); p.check('col_ckNotice');
-  ok('C 저당권만: 계획 확인 줄', p.shown('col_planWrap0') && !p.shown('col_formWrap') && p.applied() === '', p.msg());
-  p.check('col_ckPlan0');
-  eq('계획 확인 후 반영', p.applied(), '근저당권');
+  // 임대차 (Step 1)
+  p = await open(); family(p, 'C'); p.set('col_own', 'NOT_IMPORTANT'); p.set('col_recon', 'LOW'); p.set('col_costSelf', '낮음');
+  ok('임대차 미입력 → 입력 필요', /입력 필요.*임대차/.test(p.result()), p.result().slice(0, 80));
+  p.set('col_lease', 'NOW');
+  ok('현재 임대 중 → 신탁만', p.result().includes('신탁방식만 가능') && p.off()[0] && !p.off()[1], p.result().slice(0, 80));
+  ok('저당권 불가 사유 표시', p.$('colWhy').textContent.includes('현재 임대 중'));
+  p.set('col_lease', 'PLAN');
+  ok('임대가능성 있음 → 보증금 임대 계획(신탁 쪽), 저당권도 가능', !p.off()[0] && p.result().includes('임대가능성 있음 → 신탁 쪽'), p.result().slice(0, 160));
 
-  // 보증금 유지 → 신탁만
-  p = await open(); family(p, 'C'); p.set('col_leases', '1'); p.set('col_keepLease', 'Y'); p.set('col_recon', 'LOW');
-  ok('저당권 불가 → 신탁만', p.result().includes('신탁방식만 가능') && p.off()[0] && p.$('col_rent').disabled);
+  // 재건축 자동 선택 (규정 아닌 이용자 기준: 경과연수 + (90 − 연소자 나이) > 40)
+  p = await open(); family(p, 'C'); prefs(p); p.set('col_costSelf', '낮음');
+  ok('사용승인일 없을 때 안내', p.$('col_reconHint').textContent.includes('40년'));
+  p.w.S.bld = { useAprDay: '20100101' }; p.w.updateDocList();
+  eq('2010년 승인, 연소자 68세 → 38년 → 낮음', p.$('col_recon').value, 'LOW');
+  p.w.S.bld = { useAprDay: '20000101' }; p.w.updateDocList();
+  eq('2000년 승인 → 48년 → 높음', p.$('col_recon').value, 'AGED');
+  ok('근거 표시', p.$('col_reconHint').textContent.includes('= 48년') && p.result().includes('미진행(향후 가능성 높음)'), p.$('col_reconHint').textContent);
+  ok('사용승인일이 있으면 사용승인일 없음 경고를 내지 않음', !p.result().includes('사용승인일이 없어'));
+  p.set('col_recon', 'LOW');
+  ok('자동 선택 뒤 직접 바꾸면 유지(30년 자동 상향 없음)', p.$('col_recon').value === 'LOW' && p.result().includes('미진행(향후 가능성 낮음)'), p.result().slice(0, 200));
+  p.set('col_recon', 'PLANNED'); p.w.S.bld = { useAprDay: '20050101' }; p.w.updateDocList();
+  eq('진행중은 자동으로 바꾸지 않음', p.$('col_recon').value, 'PLANNED');
 
   // 인쇄
   p = await open(); family(p, 'B'); prefs(p); p.set('col_costSelf', '낮음'); p.pick('근저당권'); p.check('col_ckNotice'); p.check('col_ckForm');
@@ -157,12 +165,12 @@ function pension(p, setAmount, price = 300000000) {
   eq('자기평가·조정 지움', [p.$('col_costSelf').value, p.$('col_costAdj').value], ['', '']);
   // 주택 조회를 다시 시작하면 선택이 남지 않고, 주소가 바뀌면 그 주택의 답을 지운다
   p = await open(); p.w.S.addr = { roadAddr: '가', jibunAddr: '1' }; family(p, 'C'); prefs(p); p.set('col_costSelf', '낮음'); p.pick('근저당권'); p.check('col_ckNotice');
-  p.set('col_leases', '2'); p.set('col_keepLease', 'N'); p.pick('근저당권'); p.check('col_ckNotice');
+  p.set('col_recon', 'PLANNED'); p.pick('근저당권'); p.check('col_ckNotice');
   eq('반영 상태', p.applied(), '근저당권');
   p.w.resetUnit();
   eq('조회 초기화 즉시 선택 해제', p.applied(), '');
   p.w.S.addr = { roadAddr: '나', jibunAddr: '2' }; p.w.updateDocList();
-  eq('주소 변경: 주택 관련 답 지움', ['col_leases', 'col_recon', 'col_trustNA', 'col_keepLease'].map(i => p.$(i).value), ['0', '', 'N', '']);
+  eq('주소 변경: 주택 관련 답 지움', ['col_recon', 'col_costSelf'].map(i => p.$(i).value), ['', '']);
   // 늦게 온 이전 주소의 건축물대장 응답
   p = await open();
   {
@@ -174,16 +182,18 @@ function pension(p, setAmount, price = 300000000) {
     await new Promise(r => setTimeout(r, 30));
     eq('늦은 응답은 버림', W.S.bld && W.S.bld.useAprDay, '20150101');
   }
-  // 등기부 확인 전에는 소유형태 미입력
-  p = await open(); family(p, 'C'); prefs(p); p.set('col_costSelf', '낮음');
-  ok('미확인 → 등기부 확인 안내', p.$('col_owner').value === '' && p.result().includes('소유형태가 입력되지 않았습니다'));
-  p.set('col_owner', '단독');
-  ok('확인하면 안내 사라짐', !p.result().includes('소유형태가 입력되지 않았습니다'));
+  // 배우자 없음은 자동 판단, 소유형태는 신청서와 연동
+  p = await open(); p.set('ownerBirth', '540101'); p.set('house_type', '아파트'); p.set('housePrc', '300000000'); p.set('col_q2', 'N');
+  ok('배우자 입력 없음 → 배우자 없음, 배우자 질문·소유형태 숨김', !p.shown('col_q3Wrap') && !p.shown('col_ownerWrap') && !p.shown('col_q4Wrap') && !p.result().includes('배우자'), p.result().slice(0, 80));
+  family(p, 'C'); prefs(p); p.set('col_costSelf', '낮음');
+  p.set('col_owner', '공동');
+  ok('소유형태 공동 → 신청서 소유구분 공동', p.d.querySelector('input[name="ownership"]:checked').value === '공동');
+  ok('공동소유 안내', p.result().includes('부부 공동소유'), p.result().slice(-200));
   // 고객용 인쇄: 확인이 남았거나 잠정이면 서명란 없음, 내부 코드 없음
   p.pick('신탁(포괄)'); p.check('col_ckNotice'); p.$('colPrintCustomer').click(); t = p.$('colPrintArea').textContent;
   ok('미완료 선택: 서명란·내부 코드 없음', !t.includes('(서명)') && !/override|입력 필요/.test(t) && t.includes('서명을 받지 않습니다'), t.slice(0, 120));
   p.w.dispatchEvent(new p.w.Event('afterprint'));
-  p.set('col_q4', 'UNKNOWN'); p.pick('신탁(포괄)'); p.check('col_ckNotice'); p.$('colPrintCustomer').click();
+  p.set('col_q2', 'UNKNOWN'); p.pick('신탁(포괄)'); p.check('col_ckNotice'); p.$('colPrintCustomer').click();
   ok('잠정: 서명란 없음', !p.$('colPrintArea').textContent.includes('(서명)'));
   p.w.dispatchEvent(new p.w.Event('afterprint'));
   // A등급 세대이음 요청 기록

@@ -19,14 +19,14 @@ vc.on('error', e => errs.push('console.error: ' + e));
   const out = [];
   set('col_recon', 'LOW'); set('col_costSelf', '낮음');
   // 사례 1: 배우자 없음 + 자녀 없음
-  set('ownerBirth', '500101'); set('col_q1', 'N'); set('col_q2', 'N'); out.push(['배우자X 자녀X', res()]);
+  set('ownerBirth', '500101'); set('col_q2', 'N'); out.push(['배우자X 자녀X', res()]);
   // 사례 2: 배우자 있음 + 신청인만 자녀
-  set('col_q1', 'Y'); set('spouseBirth', '550101'); set('col_q2', 'Y'); set('col_q3', 'N'); set('col_q5', 'N'); out.push(['부부, 신청인만 자녀', res()]);
+  set('spouseBirth', '550101'); set('col_q2', 'Y'); set('col_q3', 'N'); set('col_q5', 'N'); out.push(['부부, 신청인만 자녀', res()]);
   // 사례 3: 공동자녀
   set('col_q3', 'Y'); set('col_q4', 'N'); out.push(['공동자녀(선호 입력 전)', res()]);
-  set('col_own', 'NOT_IMPORTANT'); set('col_rent', 'NONE'); out.push(['공동자녀', res()]);
+  set('col_own', 'NOT_IMPORTANT'); set('col_lease', 'NONE'); out.push(['공동자녀', res()]);
   // 신탁 불가
-  set('col_trustNA', 'Y'); out.push(['신탁불가', res()]); set('col_trustNA', 'N');
+  set('col_lease', 'NOW'); out.push(['현재 임대 중', res()]); set('col_lease', 'NONE');
   // 최종선택 버튼 → 신청서 collateral_type
   d.querySelector('[data-col-pick="근저당권"]').click();
   set('col_recon', 'LOW'); $('col_ckNotice').checked = true; fire($('col_ckNotice'), 'change');

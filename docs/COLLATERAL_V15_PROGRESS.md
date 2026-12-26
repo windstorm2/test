@@ -55,6 +55,11 @@
 6. 확인서가 없는 경우의 계획 확인 줄은 D6 (나)로 확정(2026-12-24 사용자). 문구는 초안이다.
 7. A등급의 세대이음 요청은 체크 상자로 기록한다(`A_GENERATION_BLOCKED`, 직원용 인쇄에 남음).
 
+### Step 1 이동 (2026-12-26, 사용자 지시)
+- 화면 입력 → 엔진 입력: q1 = 배우자 입력 있으면 Y, 없으면 N / ownership = 배우자 있고 공동이면 JOINT, 아니면 SOLE / 임대차 NOW → mortgage_eligible N + pref.rent DEPOSIT, PLAN → pref.rent DEPOSIT, NONE → NONE / trust_eligible 늘 Y / building.approval_date 넘기지 않음.
+- 재건축은 화면에서 정함: `colReconAuto`(js/collateral.js, `COL_RECON_RULE`). 사용승인일이 있으면 엔진의 RECON_AUTO_UNAVAILABLE 경고를 빼고 경과연수를 표시(`colReconNote`).
+- 엔진·문구 파일과 그 전수 시험은 바꾸지 않았습니다. 엔진의 30년 기준(reconAgedYears)은 화면에서 쓰지 않을 뿐 남아 있습니다.
+
 ## 4. 엔진 사양: 요건정의서에 없어서 작업자가 정한 것 (소관부서·검토자 확인 대상)
 1. `as_of`는 필수. 없거나 날짜가 틀리면 400 오류 객체(`status:'ERROR', code:400, errors:[...]`)를 반환한다.
 2. 수기 심사(MANUAL_REVIEW) 결과에도 등급(`grade`)과 케이스 번호(`case_id`)를 싣는다.

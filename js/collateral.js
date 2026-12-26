@@ -22,14 +22,17 @@ var COL_OVR_DIR = {
   '신탁': ['OVR_SPOUSE', 'OVR_BENEFICIARY', 'OVR_OTHER']   // 저당권 → 신탁
 };
 var COL_MISSING = {
-  q1: '법률상 배우자', q2: '신청인(가입자) 자녀', q3: '배우자 자녀', q4: '한쪽에게만 있는 자녀', q5: '서류상 장애 자녀',
-  keepLease: '보증금 임대 유지 여부', 'pref.own': '명의 유지', 'pref.rent': '임대 계획', 'pref.recon': '재건축 진행 여부',
+  q1: '배우자', q2: '신청자 자녀', q3: '배우자 자녀', q4: '자녀구성', q5: '자녀연락',
+  'pref.own': '명의 유지', 'pref.rent': '임대차', 'pref.recon': '재건축 진행 여부',
   cost: '설정비용(Step 4 산출 또는 고객 평가)', override_reason: '전환 사유', override_note: '전환 사유 직접 기재'
 };
+/* 재건축 가능성 자동 판단 — 규정이 아닌 이용자 기준(2026-12-26 사용자 지정).
+ * 90세까지 산다고 보고, 사용승인 후 경과연수 + (90 − 연소자 나이)가 40년을 넘으면 '향후 가능성 높음'. */
+var COL_RECON_RULE = { lifeAge: 90, overYears: 40 };
 var COL_REASON = {
   R1: '신청인(가입자)에게 자녀가 없음', R2: '배우자에게 자녀가 없음', R3: '자녀 중 서류상 장애', R5: '한쪽에게만 있는 자녀',
   R6: '일반 가족 구성', R7: '설정비용 기준으로 방향 결정', R9: '한 방식만 이용 가능', R10: '신탁 가능(귀속권리자 안내)',
-  R11: '재건축 진행예정 → 저당권 쪽', R12: '보증금 임대 계획 → 신탁 쪽', R13: '명의 유지 중요 → 저당권 쪽'
+  R11: '재건축 진행예정 → 저당권 쪽', R12: '임대 중이거나 임대가능성 있음 → 신탁 쪽', R13: '명의 유지 중요 → 저당권 쪽'
 };
 var COL_GRADE = { A: 'A (사망 후 상속처리 곤란)', B: 'B (배우자 승계 위험)', C: 'C (일반)' };
 
@@ -52,19 +55,11 @@ function colApprovalDate(raw, asOf) {
   return (col15ParseDate(iso) && +m[1] > 1900 && iso <= asOf) ? iso : '';
 }
 
-/* 화면이 대신 채우는 값(배우자 있음, 보증금 임대 계획)은 판정 전에 맞춘다. */
+/* 화면이 정하는 값(소유형태, 재건축 자동 선택)을 판정 전에 맞춘다. 배우자는 입력이 없으면 없음으로 본다(colEngineInput). */
 function colSync() {
-  if (!S.col.q1Touched) $('col_q1').value = colHasSpouseInfo() ? 'Y' : '';
-  var rent = $('col_rent');
-  var forced = Math.floor(Number(colVal('col_leases')) || 0) >= 1 && colVal('col_keepLease') === 'Y';
-  if (forced) { rent.value = 'DEPOSIT'; S.col.forcedRent = true; }
-  else if (S.col.forcedRent) { rent.value = ''; S.col.forcedRent = false; }
-  rent.disabled = forced;
-
-  // 등기부 소유 구분: 고르기 전에는 '미확인'. 신청서에서 '공동'을 고른 경우는 그대로 따른다.
+  // 소유형태는 신청서의 소유구분과 같은 값을 쓴다(단독·공동만 허용).
   var radio = document.querySelector('input[name="ownership"]:checked');
-  var joint = !!radio && radio.value === '공동';
-  $('col_owner').value = joint ? '공동' : (S.col.ownerChecked ? '단독' : '');
+  $('col_owner').value = radio && radio.value === '공동' ? '공동' : '단독';
 
   // 주소나 호가 바뀌면 그 주택에 딸린 답을 지운다.
   var addr = S.addr ? String(S.addr.roadAddr || '') + '|' + String(S.addr.jibunAddr || '') : '';
@@ -73,19 +68,33 @@ function colSync() {
   if (addr) { if (addr !== S.col.addrKey) S.col.hoKey = ''; S.col.addrKey = addr; }
   if (ho) S.col.hoKey = ho;
   if (moved) {
-    $('col_leases').value = '0';
-    ['col_keepLease', 'col_recon', 'col_costSelf', 'col_costAdj'].forEach(function(id) { $(id).value = ''; });
-    ['col_trustNA', 'col_reconDeadline', 'col_ownerOther'].forEach(function(id) { $(id).value = 'N'; });
-    S.col.ownerChecked = false;
-    if (!joint) $('col_owner').value = '';
-    if (rent.disabled) { rent.value = ''; rent.disabled = false; S.col.forcedRent = false; }
+    ['col_recon', 'col_costSelf', 'col_costAdj'].forEach(function(id) { $(id).value = ''; });
+    S.col.reconKey = '';
   }
+
+  // 재건축: 사용승인일·연소자 나이를 새로 얻으면 '미진행' 두 값 중 하나를 자동 선택한다. '진행중'은 바꾸지 않고, 자동 선택 뒤 직접 바꾼 값은 유지한다.
+  var asOf = colToday(), auto = colReconAuto(colApprNow(asOf), colInputs().age, asOf);
+  var key = auto ? auto.appr + '|' + auto.age : '';
+  if (auto && key !== S.col.reconKey && colVal('col_recon') !== 'PLANNED') $('col_recon').value = auto.value;
+  S.col.reconKey = key;
 
   // 숨겨지는 비용 답은 남기지 않는다. 상향 조정은 설정금액이 바뀌면 다시 받는다.
   var amount = colSetAmount();
   if (amount) $('col_costSelf').value = '';
   if (amount !== S.col.amount) $('col_costAdj').value = '';
   S.col.amount = amount;
+}
+/* Step 2 건축물대장의 사용승인일(YYYY-MM-DD, 없으면 '') */
+function colApprNow(asOf) {
+  var raw = (typeof S === 'object' && ((S.det && S.det.useAprDay) || (S.bld && S.bld.useAprDay))) || '';
+  return colApprovalDate(raw, asOf);
+}
+/* 재건축 자동 판단(COL_RECON_RULE). 사용승인일이나 나이가 없으면 null */
+function colReconAuto(appr, age, asOf) {
+  if (!appr || age == null) return null;
+  var years = col15YearsBetween(col15ParseDate(appr), col15ParseDate(asOf));
+  var at90 = years + Math.max(0, COL_RECON_RULE.lifeAge - age);
+  return { appr: appr, age: age, years: years, at90: at90, value: at90 > COL_RECON_RULE.overYears ? 'AGED' : 'LOW' };
 }
 function colHasSpouseInfo() {
   return colVal('spouseBirth').replace(/\D/g, '').length > 0 || colVal('sp_name').trim().length > 0 || colVal('sp_ssn').replace(/\D/g, '').length > 0;
@@ -124,17 +133,13 @@ function colSetAmount() {
 /* 화면 값 → 판정 엔진 입력. 선택·전환 값은 넣지 않는다. */
 function colEngineInput() {
   var asOf = colToday();
-  var q1 = colVal('col_q1');   // 배우자 입력이 있으면 colSync가 '있음'을 미리 채운다. 없다고 '없음'으로 정하지는 않는다.
+  var spouse = colHasSpouseInfo();   // 배우자 입력이 없으면 배우자 없음
   var q2 = colVal('col_q2');
-  var q3 = q1 === 'Y' ? colVal('col_q3') : '';
-  var q4 = (q1 === 'Y' && q2 === 'Y' && q3 === 'Y') ? colVal('col_q4') : '';
-  var q5 = (q2 === 'Y' || (q1 === 'Y' && q3 === 'Y')) ? colVal('col_q5') : '';
-
-  var ownership = colVal('col_ownerOther') === 'Y' ? 'OTHER' : ({ '공동': 'JOINT', '단독': 'SOLE' }[colVal('col_owner')] || null);
-
-  var leases = Math.max(0, Math.floor(Number(colVal('col_leases')) || 0));
-  var keep = leases >= 1 ? colVal('col_keepLease') : '';
-  var trustNA = colVal('col_trustNA') === 'Y' || colVal('col_reconDeadline') === 'Y' || (leases >= 5 && colVal('house_type') !== '단독주택' && keep === 'Y');
+  var q3 = spouse ? colVal('col_q3') : '';
+  var q4 = (spouse && q2 === 'Y' && q3 === 'Y') ? colVal('col_q4') : '';
+  var q5 = (q2 === 'Y' || (spouse && q3 === 'Y')) ? colVal('col_q5') : '';
+  var ownership = spouse && colVal('col_owner') === '공동' ? 'JOINT' : 'SOLE';
+  var lease = colVal('col_lease');   // NOW 현재 임대 중 / PLAN 임대가능성 있음 / NONE 없음
 
   var price = Number(colVal('housePrc')) || 0;
   var setAmount = colSetAmount();
@@ -149,18 +154,26 @@ function colEngineInput() {
     cost = { input_mode: self ? 'SELF' : null, collateral_amount: null, self_class: self || null, adjusted_class: null, adjust_reason: null };
   }
 
-  var rawAppr = (typeof S === 'object' && ((S.det && S.det.useAprDay) || (S.bld && S.bld.useAprDay))) || '';
+  var appr = colApprNow(asOf);
   return {
-    q1: q1 || null, q2: q2 || null, q3: q3 || null, q4: q4 || null, q5: q5 || null,
-    trust_eligible: trustNA ? 'N' : 'Y',
-    mortgage_eligible: keep === 'Y' ? 'N' : 'Y',
+    q1: spouse ? 'Y' : 'N', q2: q2 || null, q3: q3 || null, q4: q4 || null, q5: q5 || null,
+    trust_eligible: 'Y',   // 신탁 제한 주택·정비사업 전환 기한은 상담원이 따로 확인한다(화면 입력 없음)
+    mortgage_eligible: lease === 'NOW' ? 'N' : 'Y',
     ownership: ownership,
-    building: { approval_date: colApprovalDate(rawAppr, asOf) || null },
-    pref: { own: colVal('col_own') || null, rent: keep === 'Y' ? 'DEPOSIT' : (colVal('col_rent') || null), recon: colVal('col_recon') || null },
+    building: { approval_date: null },   // 재건축은 화면에서 정한다(col_recon·colReconAuto). 엔진의 30년 자동 판정은 쓰지 않는다.
+    pref: { own: colVal('col_own') || null, rent: { NOW: 'DEPOSIT', PLAN: 'DEPOSIT', NONE: 'NONE' }[lease] || null, recon: colVal('col_recon') || null },
     cost: cost,
     as_of: asOf,
-    _screen: { leases: leases, keepLease: keep, price: price }
+    _screen: { lease: lease, price: price, appr: appr, reconAuto: colReconAuto(appr, colInputs().age, asOf) }
   };
+}
+
+/* 재건축을 화면 기준으로 정하므로, 사용승인일이 있으면 엔진의 '사용승인일 없음' 경고를 빼고 경과연수를 붙인다. */
+function colReconNote(res, sc) {
+  if (!sc.reconAuto) return res;
+  res.warnings = (res.warnings || []).filter(function(w) { return w !== 'RECON_AUTO_UNAVAILABLE'; });
+  res.recon_years = sc.reconAuto.years;
+  return res;
 }
 
 /* 선택 상태를 비운다(입력이 바뀌었을 때) */
@@ -183,16 +196,14 @@ function colJudge(inp) {
     engineIn.override_reason = colVal('col_ovr') || null;
     engineIn.override_note = colVal('col_ovrNote').trim() || null;
   }
-  var res = colEvalV15(engineIn);
+  var res = colReconNote(colEvalV15(engineIn), sc);
   // A등급의 세대이음 요청은 거절하고 기록한다(요건 6.3·8.2).
   if (res.grade === 'A' && $('col_genReq').checked) {
     engineIn.override_reason = 'OVR_GENERATION';
-    res = colEvalV15(engineIn);
+    res = colReconNote(colEvalV15(engineIn), sc);
   }
   var view = { inp: inp, res: res, out: colRender15(res), method: method, todo: [], allowed: [] };
-  // 보증금 임대가 있는데 유지 여부를 모르면 저당권 가능 여부를 정할 수 없다.
-  view.needKeep = sc.leases >= 1 && !sc.keepLease;
-  var decided = !view.needKeep && res.status !== 'ERROR' && !!res.recommendation;
+  var decided = res.status !== 'ERROR' && !!res.recommendation;
   view.decided = decided;
   view.allowed = decided ? res.allowed_methods : [];
   return view;
@@ -271,7 +282,6 @@ function colNoticeHtml(n, pending) {
 
 function colResultHtml(view) {
   var res = view.res, out = view.out, h = [];
-  if (view.needKeep) return '<div class="banner info">보증금 있는 임대차가 있습니다. "지금의 보증금 임대를 유지하시겠습니까?"에 답하면 추천이 표시됩니다.</div>';
   if (res.status === 'ERROR') return '<div class="banner warn">입력값을 확인하세요: ' + colEsc(res.errors.map(function(e) { return e.message; }).join(', ')) + '</div>';
   if (res.status === 'MANUAL_REVIEW') return '<h3>' + colEsc(res.display_guide) + '</h3><div class="col-one">담보제공방식을 고를 수 없습니다. 심사 담당자에게 넘기세요.</div>';
   if (!res.recommendation) {
@@ -282,7 +292,7 @@ function colResultHtml(view) {
   h.push('<div class="col-kv">');
   h.push('<div><b>위험 등급</b>' + COL_GRADE[res.grade] + (res.grade === 'A' ? ' <span class="col-tag">저당권 차단 근거 확인 전</span>' : '') + '</div>');
   h.push('<div><b>가족 케이스</b>' + res.case_id + '번</div>');
-  h.push('<div><b>재건축</b>' + { PLANNED: '진행 예정', AGED: '30년 이상 경과', LOW: '가능성 낮음' }[res.recon] + (res.recon_years != null ? ' (사용승인 후 ' + res.recon_years + '년)' : '') + '</div>');
+  h.push('<div><b>재건축</b>' + { PLANNED: '진행중', AGED: '미진행(향후 가능성 높음)', LOW: '미진행(향후 가능성 낮음)' }[res.recon] + (res.recon_years != null ? ' (사용승인 후 ' + res.recon_years + '년)' : '') + '</div>');
   h.push('</div>');
   h.push('<h4>판정 사유</h4>' + colList(res.reason_codes.map(function(c) { return colEsc(COL_REASON[c] || c); })));
   h.push('<h4>고객에게 알려야 할 내용</h4>');
@@ -317,7 +327,7 @@ function colWhyBlocked(view) {
   var res = view.res, why = [];
   if (!view.decided || res.status === 'MANUAL_REVIEW') return '';
   if (view.allowed.indexOf('저당권') < 0) {
-    why.push(view.inp.mortgage_eligible === 'N' ? '저당권방식 선택 불가: 보증금 있는 임대차를 유지하려는 경우입니다.'
+    why.push(view.inp.mortgage_eligible === 'N' ? '저당권방식 선택 불가: 현재 임대 중입니다(임대차가 있으면 저당권을 쓸 수 없습니다).'
       : '저당권방식 선택 불가: A등급(가족 구성)입니다. 세대이음도 이용할 수 없습니다.');
   }
   if (view.allowed.indexOf('신탁') < 0) why.push('신탁방식 선택 불가: 신탁을 이용할 수 없는 주택 또는 조건입니다.');
@@ -327,11 +337,14 @@ function colWhyBlocked(view) {
 function colDraw(view, blocked) {
   var inp = view.inp, res = view.res, sc = inp._screen;
   // 질문 표시
-  colShow('col_q1Hint', !S.col.q1Touched && inp.q1 === 'Y');
+  colShow('col_ownerWrap', inp.q1 === 'Y');
   colShow('col_q3Wrap', inp.q1 === 'Y');
   colShow('col_q4Wrap', inp.q1 === 'Y' && inp.q2 === 'Y' && inp.q3 === 'Y');
   colShow('col_q5Wrap', inp.q2 === 'Y' || (inp.q1 === 'Y' && inp.q3 === 'Y'));
-  colShow('col_keepWrap', sc.leases >= 1);
+  var ra = sc.reconAuto;
+  colHtml('col_reconHint', ra
+    ? colEsc('재건축 자동 판단(참고, 규정 아님): 사용승인 ' + ra.appr + ' · 경과 ' + ra.years + '년 + (90 − ' + ra.age + '세) = ' + ra.at90 + '년 → ' + (ra.value === 'AGED' ? '향후 가능성 높음' : '향후 가능성 낮음') + ' (40년 초과면 높음)')
+    : '재건축: Step 2에서 사용승인일을 얻으면 자동 선택합니다. 경과연수 + (90 − 연소자 나이)가 40년을 넘으면 향후 가능성 높음(참고 기준).');
   var amount = inp.cost.input_mode === 'AMOUNT';
   colShow('col_costSelfWrap', !amount);
   colShow('col_costAdjWrap', amount);
@@ -346,7 +359,7 @@ function colDraw(view, blocked) {
 
   colHtml('colBase', '주택가격 ' + (sc.price ? sc.price.toLocaleString('ko-KR') + '원' : '미입력') +
     ' · ' + colEsc(colVal('house_type') || '유형 미선택') +
-    ' · 사용승인 ' + (inp.building.approval_date || '미조회') + ' · 판정 기준일 ' + inp.as_of);
+    ' · 사용승인 ' + (sc.appr || '미조회') + ' · 판정 기준일 ' + inp.as_of);
   colHtml('colResult', colResultHtml(view));
 
   // 선택 버튼
@@ -446,13 +459,11 @@ function colPrintDone() {
 function colInit() {
   var sec = $('colSec');
   if (!sec) return;
-  S.col = { last: null, view: null, sig: null, pick: '', method: '', written: '', resetNote: false, forcedRent: false, q1Touched: false, blockedNote: '', ownerChecked: false, addrKey: '', hoKey: '', amount: 0, genClicked: false };
+  S.col = { last: null, view: null, sig: null, pick: '', method: '', written: '', resetNote: false, blockedNote: '', reconKey: '', addrKey: '', hoKey: '', amount: 0, genClicked: false };
 
   var refresh = function() { if (typeof updateDocList === 'function') updateDocList(); else colRefresh(); };
   var onAny = function(e) {
     var t = e.target;
-    if (t && t.id === 'col_q1') S.col.q1Touched = t.value !== '';
-    if (t && t.id === 'col_owner') S.col.ownerChecked = t.value !== '';
     if (t && t.id === 'col_genReq') S.col.genClicked = true;
     if (t && t.id === 'col_owner') {
       var rd = document.querySelector('input[name="ownership"][value="' + t.value + '"]');
@@ -462,6 +473,13 @@ function colInit() {
   };
   sec.addEventListener('change', onAny);
   sec.addEventListener('input', onAny);
+  // Step 1로 옮긴 담보방식 입력
+  ['col_owner', 'col_q2', 'col_q3', 'col_q4', 'col_q5', 'col_lease', 'col_recon'].forEach(function(id) {
+    var e = $(id);
+    if (!e) return;
+    e.addEventListener('change', onAny);
+    e.addEventListener('input', onAny);
+  });
   sec.querySelectorAll('[data-col-pick]').forEach(function(b) {
     b.addEventListener('click', function() {
       S.col.resetNote = false;
@@ -480,6 +498,6 @@ function colInit() {
     e.addEventListener('input', refresh);
     e.addEventListener('change', refresh);
   });
-  document.querySelectorAll('input[name="ownership"]').forEach(function(e) { e.addEventListener('change', function() { S.col.ownerChecked = true; colRefresh(); }); });
+  document.querySelectorAll('input[name="ownership"]').forEach(function(e) { e.addEventListener('change', function() { colRefresh(); }); });
   refresh();
 }
