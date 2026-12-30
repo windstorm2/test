@@ -13,6 +13,14 @@ function luNames(list) {
   return list.map(function(x) { return x.name + '(' + x.rel + ')'; }).join(', ');
 }
 
+/* 정비구역 지정은 확인됐는데 지번·건물명 일치 사업이 없을 때, 같은 동의 '진행 중' 사업 후보를 고른다.
+   (위치 미표기 + area 매칭만 대상. 완료·해제 제외) */
+function luGuess(items) {
+  return items.filter(function(x) {
+    return x.match === 'area' && x.phase !== 'done' && x.phase !== 'cancelled' && !x.location;
+  });
+}
+
 /* 조회 결과 → 표시할 판정(계산만, 화면을 건드리지 않음) */
 function luVerdict(r) {
   var lu = r.landUse || {}, bz = r.biz || {}, items = bz.items || [];
@@ -26,11 +34,24 @@ function luVerdict(r) {
   var bizFail = bz.status === 'fail';
 
   if (inside.length) {
+    var guess = strong.length ? [] : luGuess(items);
+    var text;
+    if (strong.length) {
+      text = '아래 사업의 구역 안에 이 주택이 있는지 확인하세요.';
+    } else if (guess.length === 1) {
+      text = '정비구역 지정은 토지이용계획으로 확인됐습니다. 사업명은 같은 동의 진행 사업 1건(' + guess[0].name +
+        ')으로 추정되나 지번 일치는 확인되지 않았습니다. 단계는 갱신이 늦을 수 있으니 토지이용계획확인서나 관할 구청에서 확인하세요.';
+    } else if (guess.length > 1) {
+      text = '정비구역 지정은 확인됐지만 같은 동에 진행 사업이 ' + guess.length + '건이라 사업명을 특정할 수 없습니다. 아래 후보를 참고해 관할 구청에 확인하세요.';
+    } else if (bizFail) {
+      text = '부산시 사업 단계는 조회하지 못했습니다. 관할 구청에 확인하세요.';
+    } else if (bz.status === 'na') {
+      text = '사업 단계 조회는 부산만 지원합니다. 관할 시·군·구청에 확인하세요.';
+    } else {
+      text = '지번이나 건물명이 일치하는 사업을 찾지 못했습니다. 사업명과 단계는 관할 구청에 확인하세요.';
+    }
     return { cls: 'warn', pill: 'ok', tag: '✓ 정비구역: 지정 있음', title: '정비 관련 지정 확인: ' + luNames(inside),
-      text: strong.length ? '아래 사업의 구역 안에 이 주택이 있는지 확인하세요.'
-        : bizFail ? '부산시 사업 단계는 조회하지 못했습니다. 관할 구청에 확인하세요.'
-        : bz.status === 'na' ? '사업 단계 조회는 부산만 지원합니다. 관할 시·군·구청에 확인하세요.'
-        : '지번이나 건물명이 일치하는 사업을 찾지 못했습니다. 사업명과 단계는 관할 구청에 확인하세요.' };
+      text: text, guess: guess };
   }
   var near = redev.length ? ' 다만 이 필지는 ' + redev[0].name + '에 접해 있습니다.' : '';
   if (strong.length) {
@@ -47,14 +68,15 @@ function luVerdict(r) {
     text: (bz.status === 'na' ? '사업 단계 조회는 부산만 지원합니다. ' : '') + '사업이 없다고 확정하는 결과는 아닙니다.' + near };
 }
 
-function luBizTable(items) {
+function luBizTable(items, stepNote) {
   var WHY = { lot: '지번 일치', name: '건물명 일치', dong: '같은 동', area: '구역명에 동 이름' };
   var PH = { done: ' (완료)', cancelled: ' (해제)' };
   return '<table class="lu-table"><thead><tr><th>사업명</th><th>현재 단계</th><th>위치</th><th>찾은 근거</th></tr></thead><tbody>' +
     items.map(function(x) {
       var nm = luEsc(x.name || '이름 없음');
+      var note = (stepNote && x.phase !== 'done' && x.phase !== 'cancelled') ? '<br><small>정비구역 지정 이후 단계일 수 있음</small>' : '';
       return '<tr class="lu-' + luEsc(x.phase) + '"><td>' + (x.url ? '<a href="' + luEsc(x.url) + '" target="_blank" rel="noopener noreferrer">' + nm + '</a>' : nm) + '</td><td>' +
-        luEsc(x.step || '미표기') + (PH[x.phase] || '') + '</td><td>' + luEsc(x.location || '미표기') + '</td><td>' + (WHY[x.match] || '') + '</td></tr>';
+        luEsc(x.step || '미표기') + (PH[x.phase] || '') + note + '</td><td>' + luEsc(x.location || '미표기') + '</td><td>' + (WHY[x.match] || '') + '</td></tr>';
     }).join('') + '</tbody></table>';
 }
 
@@ -68,8 +90,10 @@ function luRender(r) {
   if (related.length) h.push('<div>함께 확인할 지정: ' + luEsc(luNames(related)) + '</div>');
 
   var isStrong = function(x) { return x.match === 'lot' || x.match === 'name'; };
-  var strong = items.filter(isStrong), weak = items.filter(function(x) { return !isStrong(x); });
+  var guess = v.guess || [];
+  var strong = items.filter(isStrong), weak = items.filter(function(x) { return !isStrong(x) && guess.indexOf(x) < 0; });
   if (strong.length) h.push('<div class="lu-cap">유력 후보 (구역 포함 여부는 확인 필요)</div>' + luBizTable(strong));
+  if (guess.length) h.push('<div class="lu-cap">' + (guess.length === 1 ? '추정 사업 (같은 동 진행 사업 1건, 지번 매칭 불가)' : '같은 동 진행 사업 후보 ' + guess.length + '건 (특정 불가)') + '</div>' + luBizTable(guess, true));
   if (weak.length) h.push('<details><summary>같은 동의 정비사업 ' + weak.length + '건 (이 주택과 무관할 수 있음)</summary>' + luBizTable(weak) + '</details>');
   if (all.length) h.push('<details><summary>토지이용계획 전체 ' + all.length + '건</summary><div>' + luEsc(luNames(all)) + '</div></details>');
 
